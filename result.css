@@ -264,3 +264,38 @@ main {
 .text-input:focus-visible {
   outline: 0;
 }
+
+/* Overview of a capture that was split into several images. */
+.overview {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-20);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 260px;
+  margin: 0;
+}
+
+/* The image keeps a readable width; scroll inside the box to see all of it. */
+.thumb {
+  height: calc(100vh - 290px);
+  min-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  background-color: #ffffff;
+}
+
+.thumb > img {
+  display: block;
+  width: 100%;
+}
+
+.card-name {
+  font-weight: 700;
+}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Full Page Snap</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="popup.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon32.png" width="20" height="20" alt="" />
+      <div class="title">Full Page Snap</div>
+    </header>
+    <main>
+      <div class="progress-line">
+        <span id="text" role="status">Starting the capture</span>
+        <span id="percent" class="percent"></span>
+      </div>
+      <div id="bars" class="frames" aria-hidden="true"></div>
+      <p id="split" class="split" hidden></p>
+      <p id="hint" class="note">Keep this tab in front until the capture finishes.</p>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,53 @@
+/* Capture progress, shown under the toolbar icon. Tokens are in ui.css. */
+
+html,
+body {
+  height: auto;
+}
+
+body {
+  width: 340px;
+}
+
+header {
+  gap: var(--space-8);
+}
+
+main {
+  padding: var(--space-14) var(--space-20) var(--space-20);
+}
+
+.progress-line {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--space-8);
+  font-weight: 700;
+}
+
+.percent,
+.split {
+  color: var(--text-accent);
+}
+
+.frames {
+  display: flex;
+  gap: 2px;
+  height: var(--size-frames);
+}
+
+.frames > span {
+  flex: 1 1 0;
+  background-color: var(--divider);
+}
+
+.frames > span.is-done {
+  background-color: var(--accent);
+}
+
+p {
+  margin: var(--space-12) 0 0;
+}
+
+.is-error {
+  color: var(--text-error);
+}

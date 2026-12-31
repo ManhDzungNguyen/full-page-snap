@@ -20,7 +20,7 @@ Chrome 116 or newer is needed.
 
 1. Open the page you want to capture.
 2. Click the Full Page Snap icon, or press **Alt+Shift+P**.
-3. Keep the tab in front while the page scrolls. The icon shows the progress as a percentage.
+3. Keep the tab in front while the page scrolls. A small panel under the icon shows the progress. If the page is too tall for one image, the panel says how many images it will be split into.
 4. The screenshot opens in a new tab, ready to edit or download.
 
 Chrome does not let extensions capture its own pages (`chrome://…`) or the Chrome Web Store.
@@ -60,7 +60,12 @@ Edits are kept if you reload the tab. The last four captures are stored; older o
 - **Download PDF** saves a PDF, as one long page or split across paper-sized pages.
 - **Copy image** puts the image on the clipboard.
 
-Very long pages are saved as several image files, because browsers cannot build a single image that tall.
+Very long pages are split into several images, because browsers cannot build a single image that tall. When that happens:
+
+- The result tab opens on an overview that shows every image side by side. Scroll inside an image to see all of it.
+- **Edit image 1**, **Edit image 2** and so on open one image in the editor. Each image has its own edits and its own undo history.
+- In the editor, **All images** returns to the overview and the **Image 1**, **Image 2** buttons switch between images.
+- Downloads always save every image (one file each, or one PDF with all of them). **Copy image** copies the image being edited.
 
 ## Options
 
@@ -100,6 +105,8 @@ Click the sliders icon at the top of the editor: the options open in a dialog ov
 |---|---|
 | `manifest.json` | Extension manifest (Manifest V3) |
 | `background.js` | Service worker: drives the capture and stores the frames |
+| `popup.html`, `popup.js`, `popup.css` | Progress panel under the toolbar icon; starts the capture |
+| `limits.js` | Size limits that decide when a page is split into several images |
 | `content.js` | Runs in the page: scrolls it and hides repeating fixed elements |
 | `result.html`, `result.js`, `result.css` | The editor tab: stitching, editing and export |
 | `shapes.js` | Annotation shapes, drawn as SVG while editing and on canvas when saving |

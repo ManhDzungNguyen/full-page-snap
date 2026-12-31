@@ -1,5 +1,6 @@
 import { putFrame, saveCapture, pruneCaptures } from './db.js';
 import { loadSettings } from './settings.js';
+import { imageCount } from './limits.js';
 
 // Chrome allows at most two captureVisibleTab calls per second.
 const MIN_CAPTURE_INTERVAL_MS = 600;
@@ -7,11 +8,41 @@ const MIN_CAPTURE_INTERVAL_MS = 600;
 const MAX_FRAMES = 120;
 
 const busyTabs = new Set();
+const progressByTab = new Map(); // tabId -> { percent, images }, for the popup
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-chrome.action.onClicked.addListener((tab) => {
-  captureFullPage(tab);
+// The popup asks for a capture of its tab. If one is already running there,
+// it gets the current progress instead of starting a second one.
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type !== 'capture') return;
+  const running = progressByTab.get(message.tabId);
+  if (running) {
+    sendResponse(running);
+    return;
+  }
+  chrome.tabs.get(message.tabId).then(
+    (tab) => {
+      captureFullPage(tab);
+      sendResponse({ percent: 0, images: 1 });
+    },
+    () => sendResponse({ error: 'The tab was closed before the capture started.' })
+  );
+  return true; // the response is sent asynchronously
 });
+
+// Tells the popup, if it is still open, how the capture is going.
+function notify(tabId, type, detail = {}) {
+  chrome.runtime.sendMessage({ type, tabId, ...detail }).catch(() => {
+    // The popup is closed; nobody is listening.
+  });
+}
+
+async function setProgress(tabId, percent, images) {
+  const progress = { percent, images };
+  progressByTab.set(tabId, progress);
+  notify(tabId, 'progress', progress);
+  await setBadge(tabId, `${percent}%`);
+}
 
 // Calls a method of window.__fullPageSnap in the page and returns its result.
 async function callPage(tabId, method, ...args) {
@@ -52,7 +83,7 @@ async function captureFullPage(tab) {
   let openInBackground = false;
 
   try {
-    await setBadge(tabId, '0%');
+    await setProgress(tabId, 0, 1);
     await pruneCaptures(id);
 
     try {
@@ -65,7 +96,7 @@ async function captureFullPage(tab) {
       );
     }
 
-    const { viewportWidth, viewportHeight, background } = await callPage(tabId, 'prepare');
+    const { viewportWidth, viewportHeight, background, pixelRatio } = await callPage(tabId, 'prepare');
     const frames = [];
     let y = 0;
     let lastCaptureAt = 0;
@@ -96,7 +127,12 @@ async function captureFullPage(tab) {
       frames.push({ y: pos.y, clip: pos.clip });
 
       const progress = Math.min(1, (pos.y + pos.step) / (pos.maxScroll + pos.step));
-      await setBadge(tabId, `${Math.round(progress * 100)}%`);
+      // How many images the finished page will be split into, from its size so far.
+      const images = imageCount(
+        Math.round(viewportWidth * pixelRatio),
+        Math.round((pos.maxScroll + viewportHeight) * pixelRatio)
+      );
+      await setProgress(tabId, Math.round(progress * 100), images);
 
       if (pos.atEnd) {
         reachedEnd = true;
@@ -134,6 +170,7 @@ async function captureFullPage(tab) {
     }
     await setBadge(tabId, '');
     busyTabs.delete(tabId);
+    progressByTab.delete(tabId);
   }
 
   try {
@@ -147,4 +184,5 @@ async function captureFullPage(tab) {
     // The captured tab was closed in the meantime.
     await chrome.tabs.create({ url: resultUrl, active: !openInBackground });
   }
+  notify(tabId, 'done');
 }

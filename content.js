@@ -179,6 +179,7 @@
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         background: pageBackground(),
+        pixelRatio: window.devicePixelRatio || 1,
       };
     },
 

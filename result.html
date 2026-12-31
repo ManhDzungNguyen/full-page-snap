@@ -33,6 +33,12 @@
 
     <!-- Options bar: settings of the active tool, like the bar above the canvas in an image editor. -->
     <div id="toolbar" class="toolbar" hidden>
+      <!-- Shown only when a very long page was split into several images. -->
+      <div id="page-group" class="group" hidden>
+        <button id="all-images" class="btn">All images</button>
+        <div id="page-tabs" class="group" role="group" aria-label="Image to edit"></div>
+      </div>
+
       <div id="tool-name" class="tool-name">Select</div>
 
       <div id="style-group" class="group">
@@ -127,6 +133,7 @@
       </div>
       <p id="message" class="message" hidden></p>
       <div id="notes"></div>
+      <div id="overview" class="overview" hidden></div>
       <div id="stage" class="stage" hidden>
         <div id="info-line" class="info-line" hidden></div>
         <div id="border-box" class="border-box" hidden></div>

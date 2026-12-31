@@ -2,11 +2,8 @@ import { getCapture, getFrame, saveCapture } from './db.js';
 import { buildPdf } from './pdf.js';
 import { loadSettings, PAPER } from './settings.js';
 import { shapeSvg, drawShape, moveShape, isTiny, textSize } from './shapes.js';
+import { tileHeightFor } from './limits.js';
 
-// A canvas that is too large fails silently, so very long images are split
-// into several pieces that each stay within these limits.
-const MAX_TILE_SIDE = 32000;
-const MAX_TILE_AREA = 80_000_000;
 const JPEG_QUALITY = 0.92;
 const COPY_PIXEL_LIMIT = 25_000_000; // the most Google Docs accepts on paste
 const ZOOM_STEPS = [0.05, 0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -26,7 +23,12 @@ const params = new URLSearchParams(location.search);
 
 let settings;
 let capture;
-let tiles = []; // [{ blob, width, height, top, img }] — the stitched screenshot, top to bottom
+// A very long page is split into several images. Each is a page here, with
+// its own edits and undo history: [{ tile, state, snapshot, undo, redo }].
+let pages = [];
+let current = 0; // the page the editing variables below belong to
+let view = 'edit'; // 'overview' shows every image side by side
+let tiles = []; // the current page's image: [{ blob, width, height, top, img }]
 let scale = 1; // image pixels per CSS pixel
 let fullWidth = 0;
 let fullHeight = 0;
@@ -34,10 +36,11 @@ let baseName = 'screenshot';
 
 // Everything the user can change, and so everything undo/redo restores.
 // crop is in image pixels; padding and border are in CSS pixels.
-let state = { crop: null, padding: 0, border: 0, info: false, shapes: [] };
+const blankState = () => ({ crop: null, padding: 0, border: 0, info: false, shapes: [] });
+let state = blankState();
 let snapshot = JSON.stringify(state);
-const undoStack = [];
-const redoStack = [];
+let undoStack = [];
+let redoStack = [];
 
 let tool = 'select';
 let style = { color: '#d93025', size: 'm' };
@@ -83,10 +86,6 @@ function canvasToBlob(canvas, type, quality) {
       quality
     );
   });
-}
-
-function tileHeightFor(width, totalHeight) {
-  return Math.max(1, Math.min(MAX_TILE_SIDE, Math.floor(MAX_TILE_AREA / width), totalHeight));
 }
 
 // Draws every viewport frame at its scroll offset onto one or more canvases.
@@ -157,9 +156,40 @@ async function stitch() {
     result.push({ blob, width: canvas.width, height: canvas.height, top, img });
     canvas.width = canvas.height = 0; // release the pixel buffer
   }
-  fullWidth = width;
-  fullHeight = totalHeight;
   return result;
+}
+
+/* ---------- pages ---------- */
+
+// Keeps the current page's edits in its page record.
+function stash() {
+  const page = pages[current];
+  if (page) Object.assign(page, { state, snapshot });
+}
+
+// Points the editing variables at one page. Does not touch the document.
+function loadPage(index) {
+  const page = pages[index];
+  current = index;
+  tiles = [page.tile];
+  fullWidth = page.tile.width;
+  fullHeight = page.tile.height;
+  ({ state, snapshot, undo: undoStack, redo: redoStack } = page);
+}
+
+// Runs `task` with another page loaded, then returns to the current one.
+// `task` must be synchronous so no edit can happen in between.
+function withPage(index, task) {
+  const previous = current;
+  if (index === previous) return task();
+  stash();
+  loadPage(index);
+  try {
+    return task();
+  } finally {
+    stash();
+    loadPage(previous);
+  }
 }
 
 /* ---------- geometry of the exported image ---------- */
@@ -250,7 +280,8 @@ function layout() {
   }
 
   const out = frameOf();
-  $('meta').textContent = `${capture.url} · ${out.outWidth} × ${out.outHeight} px`;
+  const which = pages.length > 1 ? ` · image ${current + 1} of ${pages.length}` : '';
+  $('meta').textContent = `${capture.url} · ${out.outWidth} × ${out.outHeight} px${which}`;
   $('zoom').textContent = `${Math.round(zoom * 100)}%`;
   renderOverlay();
   refreshControls();
@@ -404,6 +435,9 @@ function refreshControls() {
   for (const button of $('sizes').children) {
     button.classList.toggle('is-on', button.dataset.size === shown.size);
   }
+  for (const button of $('page-tabs').children) {
+    button.classList.toggle('is-on', Number(button.dataset.page) === current);
+  }
   $('tool-name').textContent = TOOL_NAMES[tool];
   $('color').value = shown.color;
   overlay.classList.toggle('is-select', tool === 'select');
@@ -460,7 +494,8 @@ let persistTimer;
 function persist() {
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    capture.edits = JSON.parse(snapshot);
+    stash();
+    capture.edits = { pages: pages.map((page) => JSON.parse(page.snapshot)) };
     saveCapture(capture).catch(console.error);
   }, 400);
 }
@@ -761,16 +796,18 @@ function renderRows(top, height) {
   return canvas;
 }
 
-async function exportImages(type) {
-  // An unedited PNG is exactly the stitched screenshot: no need to redraw it.
-  if (type === 'image/png' && isPristine()) {
-    return tiles.map(({ blob, width, height }) => ({ blob, width, height }));
+// One page as image files: usually one, more if its frame made it too large.
+async function exportPage(index, type) {
+  // An unedited PNG is exactly the stitched image: no need to redraw it.
+  const f = withPage(index, () => (type === 'image/png' && isPristine() ? null : frameOf()));
+  if (!f) {
+    const { blob, width, height } = pages[index].tile;
+    return [{ blob, width, height }];
   }
-  const f = frameOf();
   const step = tileHeightFor(f.outWidth, f.outHeight);
   const images = [];
   for (let top = 0; top < f.outHeight; top += step) {
-    const canvas = renderRows(top, Math.min(step, f.outHeight - top));
+    const canvas = withPage(index, () => renderRows(top, Math.min(step, f.outHeight - top)));
     images.push({
       blob: await canvasToBlob(canvas, type, JPEG_QUALITY),
       width: canvas.width,
@@ -781,33 +818,43 @@ async function exportImages(type) {
   return images;
 }
 
-async function exportPdf() {
-  const f = frameOf();
-  const paper = PAPER[settings.pdfPaper];
-  const widthPt = (f.outWidth / scale) * 0.75; // CSS pixels are 1/96 inch, points 1/72
-  // With a paper size the image spans the page width and is cut at the page
-  // height; without one, each piece of the image becomes its own page.
-  const step = paper
-    ? Math.max(1, Math.round((f.outWidth * paper[1]) / paper[0]))
-    : tileHeightFor(f.outWidth, f.outHeight);
+// Every page, in order.
+async function exportImages(type) {
+  const images = [];
+  for (let i = 0; i < pages.length; i++) images.push(...(await exportPage(i, type)));
+  return images;
+}
 
-  const pages = [];
-  for (let top = 0; top < f.outHeight; top += step) {
-    const canvas = renderRows(top, Math.min(step, f.outHeight - top));
-    const blob = await canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY);
-    const pageWidthPt = paper ? paper[0] : widthPt;
-    const imageHeightPt = (pageWidthPt * canvas.height) / canvas.width;
-    pages.push({
-      jpeg: new Uint8Array(await blob.arrayBuffer()),
-      width: canvas.width,
-      height: canvas.height,
-      pageWidthPt,
-      pageHeightPt: paper ? paper[1] : imageHeightPt,
-      imageHeightPt,
-    });
-    canvas.width = canvas.height = 0;
+// One PDF holding every page of the capture.
+async function exportPdf() {
+  const paper = PAPER[settings.pdfPaper];
+  const pdfPages = [];
+  for (let i = 0; i < pages.length; i++) {
+    const f = withPage(i, frameOf);
+    const widthPt = (f.outWidth / scale) * 0.75; // CSS pixels are 1/96 inch, points 1/72
+    // With a paper size the image spans the page width and is cut at the page
+    // height; without one, each piece of the image becomes its own page.
+    const step = paper
+      ? Math.max(1, Math.round((f.outWidth * paper[1]) / paper[0]))
+      : tileHeightFor(f.outWidth, f.outHeight);
+
+    for (let top = 0; top < f.outHeight; top += step) {
+      const canvas = withPage(i, () => renderRows(top, Math.min(step, f.outHeight - top)));
+      const blob = await canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY);
+      const pageWidthPt = paper ? paper[0] : widthPt;
+      const imageHeightPt = (pageWidthPt * canvas.height) / canvas.width;
+      pdfPages.push({
+        jpeg: new Uint8Array(await blob.arrayBuffer()),
+        width: canvas.width,
+        height: canvas.height,
+        pageWidthPt,
+        pageHeightPt: paper ? paper[1] : imageHeightPt,
+        imageHeightPt,
+      });
+      canvas.width = canvas.height = 0;
+    }
   }
-  return buildPdf(pages);
+  return buildPdf(pdfPages);
 }
 
 // Saves a file through the downloads API so the folder and "Save as" options
@@ -864,9 +911,10 @@ async function downloadImages(format, options = {}) {
 }
 
 async function copyImage() {
-  const images = await exportImages('image/png');
+  // Copies the image being edited; the clipboard holds one image at a time.
+  const images = await exportPage(current, 'image/png');
   let { blob, width, height } = images[0];
-  let note = images.length > 1 ? ` Part 1 of ${images.length}.` : '';
+  let note = pages.length > 1 ? ` Image ${current + 1} of ${pages.length}.` : '';
   if (settings.fitCopy && width * height > COPY_PIXEL_LIMIT) {
     const ratio = Math.sqrt(COPY_PIXEL_LIMIT / (width * height));
     const bitmap = await createImageBitmap(blob);
@@ -923,6 +971,80 @@ function labelFormatButtons() {
   $('alt').dataset.format = other;
 }
 
+/* ---------- overview and switching images ---------- */
+
+// Opens one image in the editor.
+function showPage(index) {
+  closeTextInput(true);
+  if (tool === 'crop') applyCrop();
+  selectedId = null;
+  stash();
+  loadPage(index);
+  view = 'edit';
+
+  for (const img of $('shot').querySelectorAll('img')) img.remove();
+  $('shot').insertBefore(pages[index].tile.img, overlay);
+  $('overview').hidden = true;
+  $('stage').hidden = false;
+  $('toolbar').hidden = false;
+  $('tools').hidden = false;
+  $('copy').hidden = false;
+  fitZoom();
+  layout();
+}
+
+// Shows every image of a split capture side by side, each with its own
+// button to edit it. Downloads from here save all of them.
+function showOverview() {
+  closeTextInput(true);
+  if (tool === 'crop') applyCrop();
+  selectedId = null;
+  stash();
+  view = 'overview';
+
+  const box = $('overview');
+  box.textContent = '';
+  pages.forEach((page, index) => {
+    const number = index + 1;
+    const out = withPage(index, frameOf);
+    const edited = withPage(index, () => !isPristine());
+
+    const card = document.createElement('figure');
+    card.className = 'card';
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    thumb.tabIndex = 0;
+    const img = new Image();
+    img.src = page.tile.img.src;
+    img.alt = `Image ${number} of ${pages.length}`;
+    thumb.appendChild(img);
+
+    const caption = document.createElement('figcaption');
+    const name = document.createElement('div');
+    name.className = 'card-name';
+    name.textContent = `Image ${number} of ${pages.length}`;
+    const size = document.createElement('div');
+    size.className = 'note';
+    size.textContent = `${out.outWidth} × ${out.outHeight} px${edited ? ' · edited' : ''}`;
+    caption.append(name, size);
+
+    const edit = document.createElement('button');
+    edit.className = 'btn';
+    edit.textContent = `Edit image ${number}`;
+    edit.addEventListener('click', () => showPage(index));
+
+    card.append(thumb, caption, edit);
+    box.appendChild(card);
+  });
+
+  $('stage').hidden = true;
+  $('toolbar').hidden = true;
+  $('tools').hidden = true;
+  $('copy').hidden = true;
+  box.hidden = false;
+  $('meta').textContent = `${capture.url} · ${pages.length} images`;
+}
+
 /* ---------- wiring ---------- */
 
 function wire() {
@@ -939,6 +1061,12 @@ function wire() {
     })
   );
   $('copy').addEventListener('click', () => withBusy('Copying image', copyImage));
+
+  $('all-images').addEventListener('click', showOverview);
+  $('page-tabs').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-page]');
+    if (button && Number(button.dataset.page) !== current) showPage(Number(button.dataset.page));
+  });
 
   $('tools').addEventListener('click', (event) => {
     const button = event.target.closest('[data-tool]');
@@ -1092,8 +1220,17 @@ async function init() {
   document.title = `Screenshot – ${capture.title || capture.url}`;
   $('title').textContent = capture.title || capture.url;
 
-  tiles = await stitch();
-  for (const tile of tiles) $('shot').insertBefore(tile.img, overlay);
+  pages = (await stitch()).map((tile) => {
+    const pageState = blankState();
+    return {
+      tile: { ...tile, top: 0 },
+      state: pageState,
+      snapshot: JSON.stringify(pageState),
+      undo: [],
+      redo: [],
+    };
+  });
+  loadPage(0);
 
   // Automatic download: save in the configured format, then close this tab.
   if (params.has('auto')) {
@@ -1109,17 +1246,32 @@ async function init() {
     }
   }
 
-  if (capture.edits) {
-    state = { ...state, ...capture.edits };
-    snapshot = JSON.stringify(state);
-  }
+  // Edits saved earlier: one entry per image (captures from before images
+  // were edited separately hold a single entry for the whole page).
+  const saved = capture.edits?.pages || (capture.edits && pages.length === 1 ? [capture.edits] : []);
+  pages.forEach((page, index) => {
+    if (!saved[index]) return;
+    page.state = { ...blankState(), ...saved[index] };
+    page.snapshot = JSON.stringify(page.state);
+  });
+  loadPage(0);
 
   const notes = [];
   if (capture.truncated) {
     notes.push('Not complete: the page kept growing, so the capture stopped before the end.');
   }
-  if (tiles.length > 1) {
-    notes.push(`Very long page: image downloads are split into ${tiles.length} files.`);
+  if (pages.length > 1) {
+    notes.push(
+      `Very long page: it is split into ${pages.length} images. Downloads save all of them; each one is edited on its own.`
+    );
+    $('page-group').hidden = false;
+    pages.forEach((page, index) => {
+      const button = document.createElement('button');
+      button.className = 'opt';
+      button.dataset.page = index;
+      button.textContent = `Image ${index + 1}`;
+      $('page-tabs').appendChild(button);
+    });
   }
   for (const text of notes) {
     const note = document.createElement('p');
@@ -1128,12 +1280,9 @@ async function init() {
   }
 
   $('progress').hidden = true;
-  $('stage').hidden = false;
-  $('toolbar').hidden = false;
-  $('tools').hidden = false;
   wire();
-  fitZoom();
-  layout();
+  if (pages.length > 1) showOverview();
+  else showPage(0);
   if (!params.has('auto')) setStatus('');
   exportButtons.forEach((button) => (button.disabled = false));
 }
