@@ -2,7 +2,7 @@
 
 A Chrome extension that captures a screenshot of the entire page in one click, lets you crop and annotate it, and saves it as PNG, JPEG or PDF. Everything happens in your browser; nothing is uploaded.
 
-![The editor with a rectangle, an arrow and a text note drawn on a captured page](docs/editor.jpg)
+![The editor with a rectangle and an arrow drawn on a captured page](docs/editor.jpg)
 
 ## Install
 
@@ -27,20 +27,30 @@ Chrome does not let extensions capture its own pages (`chrome://…`) or the Chr
 
 ## Edit the screenshot
 
-The toolbar above the screenshot holds every tool. The image on screen is exactly what will be saved.
+The editor is laid out like an image editor: a tool strip on the left, and a bar above the image with the settings of the active tool. The screenshot opens fitted to the window, and the image on screen is exactly what will be saved.
 
 | Tool | What it does | Key |
 |---|---|---|
-| Select | Click a shape to select it, drag to move it, press Delete to remove it | V |
-| Crop | Drag over the part to keep, then click **Apply crop** or press Enter | C |
-| Rectangle, Ellipse, Arrow, Line | Drag to draw | R, E, A, L |
+| Select | Click a shape to select it, drag to move it, drag its handles to resize it, press Delete to remove it | V |
+| Crop | Shows a crop box around the whole image. Drag any edge or corner, or drag inside to move the box. Enter applies, Escape cancels | C |
+| Rectangle, Ellipse, Arrow, Line | Drag to draw. The new shape stays selected so you can adjust it straight away | R, E, A, L |
 | Text | Click where the text should start, type, press Enter | T |
-| Colour, Thin / Medium / Thick | Set the colour and size of new shapes, or of the selected shape | |
-| Frame | Add white padding, a border, and a line with the page URL and capture date | |
-| Undo, Redo | Step back and forward through your changes | Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z |
-| − / + | Zoom the view; the saved image keeps its full size | |
 
-![A cropped screenshot with padding, a border and the URL line turned on in the Frame panel](docs/frame.jpg)
+![The crop box with one edge dragged in; the part outside is dimmed](docs/crop.jpg)
+
+The bar above the image holds:
+
+| Control | What it does | Key |
+|---|---|---|
+| Colour, Thin / Medium / Thick | Colour and size of new shapes, or of the selected shape | |
+| Apply, Cancel, Reset crop | Shown with the Crop tool, next to the size of the crop box | Enter, Escape |
+| Frame | Adds white padding, a border, and a line with the page URL and capture date | |
+| Undo, Redo | Step back and forward through your changes | Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z |
+| − / + / Fit | Zoom the view; the saved image keeps its full size. Ctrl/Cmd + mouse wheel also zooms | -, +, 0 (fit), 1 (100%) |
+
+A crop is never destructive: choose the Crop tool again to drag the box back out.
+
+![A cropped screenshot with padding, a border and the URL line turned on in the Frame panel, in the light theme](docs/frame.jpg)
 
 Edits are kept if you reload the tab. The last four captures are stored; older ones are removed automatically.
 
@@ -54,7 +64,7 @@ Very long pages are saved as several image files, because browsers cannot build 
 
 ## Options
 
-Click **Options** in the editor, or right-click the extension icon and choose **Options**. Changes save automatically.
+Click the sliders icon at the top of the editor (the options open in the tab next to it), or right-click the extension icon and choose **Options**. The icon beside it switches the theme. Changes save automatically.
 
 ![The options page in the light theme](docs/options.jpg)
 

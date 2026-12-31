@@ -16,8 +16,14 @@
       </div>
       <div class="actions">
         <span id="status" class="status" role="status"></span>
-        <button id="theme" class="tool" title="Switch between system, dark and light">Theme: System</button>
-        <button id="options" class="tool">Options</button>
+        <button id="theme" class="icon-btn"></button>
+        <button id="options" class="icon-btn" aria-label="Options" title="Options">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3 6h7M14 6h3M3 14h3M10 14h7" />
+            <rect x="10" y="4" width="4" height="4" />
+            <rect x="6" y="12" width="4" height="4" />
+          </svg>
+        </button>
         <button id="copy" class="btn" disabled>Copy image</button>
         <button id="pdf" class="btn" disabled>Download PDF</button>
         <button id="alt" class="btn" disabled>Download JPEG</button>
@@ -25,18 +31,11 @@
       </div>
     </header>
 
+    <!-- Options bar: settings of the active tool, like the bar above the canvas in an image editor. -->
     <div id="toolbar" class="toolbar" hidden>
-      <div id="tools" class="group" role="group" aria-label="Tool">
-        <button class="opt is-on" data-tool="select" title="Select, move and delete shapes (V)">Select</button>
-        <button class="opt" data-tool="crop" title="Drag to choose the part to keep (C)">Crop</button>
-        <button class="opt" data-tool="rect" title="Rectangle (R)">Rectangle</button>
-        <button class="opt" data-tool="ellipse" title="Ellipse (E)">Ellipse</button>
-        <button class="opt" data-tool="arrow" title="Arrow (A)">Arrow</button>
-        <button class="opt" data-tool="line" title="Line (L)">Line</button>
-        <button class="opt" data-tool="text" title="Click to place text (T)">Text</button>
-      </div>
+      <div id="tool-name" class="tool-name">Select</div>
 
-      <div class="group">
+      <div id="style-group" class="group">
         <label class="inline" for="color">Colour</label>
         <input id="color" class="swatch" type="color" value="#d93025" />
         <div id="sizes" class="group" role="group" aria-label="Stroke and text size">
@@ -44,7 +43,17 @@
           <button class="opt is-on" data-size="m">Medium</button>
           <button class="opt" data-size="l">Thick</button>
         </div>
+        <button id="delete" class="btn" hidden>Delete shape</button>
       </div>
+
+      <div id="crop-group" class="group" hidden>
+        <span id="crop-size" class="readout"></span>
+        <button id="apply-crop" class="btn">Apply crop</button>
+        <button id="cancel-crop" class="btn">Cancel crop</button>
+        <button id="reset-crop" class="btn">Reset crop</button>
+      </div>
+
+      <div class="spacer"></div>
 
       <div class="group anchor">
         <button id="frame" class="btn" aria-expanded="false" aria-controls="frame-panel">Frame</button>
@@ -75,18 +84,38 @@
       </div>
 
       <div class="group">
-        <button id="zoom-out" class="btn" aria-label="Zoom out">&minus;</button>
+        <button id="zoom-out" class="btn" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
         <span id="zoom" class="zoom">100%</span>
-        <button id="zoom-in" class="btn" aria-label="Zoom in">+</button>
-      </div>
-
-      <div class="group">
-        <button id="apply-crop" class="btn" hidden>Apply crop</button>
-        <button id="cancel-crop" class="btn" hidden>Cancel crop</button>
-        <button id="remove-crop" class="btn" hidden>Remove crop</button>
-        <button id="delete" class="btn" hidden>Delete shape</button>
+        <button id="zoom-in" class="btn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button id="zoom-fit" class="btn" title="Fit the image in the window (0)">Fit</button>
       </div>
     </div>
+
+    <div class="workspace">
+      <!-- Tool strip: one tool active at a time. -->
+      <nav id="tools" class="toolstrip" aria-label="Tools" hidden>
+        <button class="opt is-on" data-tool="select" aria-label="Select" title="Select: move, resize and delete shapes (V)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3v13l3.5-3 2.2 4.5 1.8-.9-2.2-4.4H15z" /></svg>
+        </button>
+        <button class="opt" data-tool="crop" aria-label="Crop" title="Crop: drag the edges of the crop box (C)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2v12h12M2 6h12v12" /></svg>
+        </button>
+        <button class="opt" data-tool="rect" aria-label="Rectangle" title="Rectangle (R)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" /></svg>
+        </button>
+        <button class="opt" data-tool="ellipse" aria-label="Ellipse" title="Ellipse (E)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="10" rx="7" ry="5.5" /></svg>
+        </button>
+        <button class="opt" data-tool="arrow" aria-label="Arrow" title="Arrow (A)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16L16 4M9 4h7v7" /></svg>
+        </button>
+        <button class="opt" data-tool="line" aria-label="Line" title="Line (L)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16L16 4" /></svg>
+        </button>
+        <button class="opt" data-tool="text" aria-label="Text" title="Text: click where it should start (T)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6V4h12v2M10 4v12M7.5 16h5" /></svg>
+        </button>
+      </nav>
 
     <main id="preview">
       <div id="progress" class="progress">
@@ -106,6 +135,7 @@
         </div>
       </div>
     </main>
+    </div>
     <script type="module" src="result.js"></script>
   </body>
 </html>

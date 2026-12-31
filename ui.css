@@ -200,6 +200,34 @@ select:focus-visible {
   color: var(--text);
 }
 
+/* Icons: 1.5px stroke, square caps, the colour of the text beside them. */
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--text-muted);
+}
+
+.icon-btn:hover {
+  color: var(--text);
+}
+
+.icon-btn > svg,
+.toolstrip svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: square;
+}
+
 /* Segmented: one option selected at a time. */
 .seg {
   display: flex;

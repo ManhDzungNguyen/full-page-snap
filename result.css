@@ -21,6 +21,45 @@
   flex: 0 0 auto;
 }
 
+.tool-name {
+  min-width: 80px;
+  font-weight: 700;
+}
+
+.spacer {
+  flex: 1 1 0;
+}
+
+.readout {
+  min-width: 120px;
+  color: var(--text-accent);
+}
+
+.workspace {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.toolstrip {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-right: 1px solid var(--divider);
+  overflow-y: auto;
+}
+
+.toolstrip .opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--size-control);
+  padding: 0;
+}
+
 .inline {
   color: var(--text-muted);
 }
@@ -47,7 +86,7 @@
 .popover {
   position: absolute;
   top: calc(100% + var(--space-8));
-  left: 0;
+  right: 0;
   z-index: 10;
   width: 260px;
   padding: var(--space-14);
@@ -84,6 +123,7 @@
 
 main {
   flex: 1 1 0;
+  min-width: 0;
   overflow: auto;
   padding: var(--space-20);
 }
@@ -187,11 +227,20 @@ main {
   cursor: crosshair;
 }
 
-.overlay.is-select {
+.overlay.is-select,
+.overlay.is-crop {
   cursor: default;
 }
 
-.overlay.is-select [data-id] {
+/* While cropping, the handles on the image's own edges must stay reachable,
+   so nothing is clipped at the edge of the screenshot. */
+.shot.is-cropping,
+.overlay.is-crop {
+  overflow: visible;
+}
+
+.overlay.is-select [data-id],
+.overlay [data-id].is-selected {
   cursor: move;
 }
 

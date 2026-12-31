@@ -9,7 +9,8 @@ const MAX_TILE_SIDE = 32000;
 const MAX_TILE_AREA = 80_000_000;
 const JPEG_QUALITY = 0.92;
 const COPY_PIXEL_LIMIT = 25_000_000; // the most Google Docs accepts on paste
-const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2];
+const ZOOM_STEPS = [0.05, 0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const MIN_FIT_WIDTH = 280; // CSS pixels: the narrowest a fitted image is shown
 const MIN_CROP = 10; // image pixels
 
 // The exported frame is always dark ink on white, whatever the page theme.
@@ -43,7 +44,7 @@ let style = { color: '#d93025', size: 'm' };
 let zoom = 1;
 let selectedId = null;
 let draft = null; // shape being drawn
-let pendingCrop = null; // crop rectangle drawn but not applied yet
+let cropBox = null; // the crop box being adjusted while the Crop tool is active
 let drag = null;
 let textInput = null;
 
@@ -168,8 +169,27 @@ const isPristine = () =>
 
 /* ---------- display ---------- */
 
+const fullBox = () => ({ x: 0, y: 0, w: fullWidth, h: fullHeight });
+
+// What the stage shows. While cropping it is the whole screenshot without
+// the frame, so the crop box can be dragged back out over hidden parts.
+function displayFrame() {
+  if (tool !== 'crop') return frameOf();
+  return {
+    crop: fullBox(),
+    pad: 0,
+    border: 0,
+    infoHeight: 0,
+    infoLeft: 0,
+    x0: 0,
+    y0: 0,
+    outWidth: fullWidth,
+    outHeight: fullHeight,
+  };
+}
+
 function layout() {
-  const f = frameOf();
+  const f = displayFrame();
   const ds = zoom / scale; // displayed CSS pixels per image pixel
   const px = (value) => `${value * ds}px`;
 
@@ -205,56 +225,169 @@ function layout() {
     tile.img.style.height = px(tile.height);
   }
 
-  $('meta').textContent = `${capture.url} · ${f.outWidth} × ${f.outHeight} px`;
+  const out = frameOf();
+  $('meta').textContent = `${capture.url} · ${out.outWidth} × ${out.outHeight} px`;
   $('zoom').textContent = `${Math.round(zoom * 100)}%`;
   renderOverlay();
   refreshControls();
 }
 
+const HANDLE_CURSORS = {
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  p1: 'crosshair',
+  p2: 'crosshair',
+  move: 'move',
+};
+
+// Eight points around a box: corners and edge midpoints.
+function boxPoints(b) {
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  return [
+    ['nw', b.x, b.y], ['n', cx, b.y], ['ne', b.x + b.w, b.y],
+    ['e', b.x + b.w, cy], ['se', b.x + b.w, b.y + b.h], ['s', cx, b.y + b.h],
+    ['sw', b.x, b.y + b.h], ['w', b.x, cy],
+  ];
+}
+
+// The crop box: everything outside is dimmed, every edge and corner can be
+// dragged, and dragging inside moves the whole box.
+function cropMarkup(f, ds) {
+  const c = cropBox;
+  const right = c.x + c.w;
+  const bottom = c.y + c.h;
+  const hit = 18 / ds;
+  const arm = Math.min(22 / ds, c.w / 3, c.h / 3);
+  const bar = Math.min(26 / ds, c.w / 3, c.h / 3);
+  const thick = 4 / ds;
+  const accent = '#d97757';
+
+  const edge = (name, x1, y1, x2, y2) =>
+    `<line data-handle="${name}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" ` +
+    `stroke-width="${hit}" style="cursor:${HANDLE_CURSORS[name]}"/>`;
+  const corner = (name, x, y, sx, sy) =>
+    `<path pointer-events="none" fill="none" stroke="${accent}" stroke-width="${thick}" ` +
+    `d="M${x + sx * arm} ${y}H${x}V${y + sy * arm}"/>` +
+    `<rect data-handle="${name}" x="${x - hit / 2}" y="${y - hit / 2}" width="${hit}" height="${hit}" ` +
+    `fill="transparent" style="cursor:${HANDLE_CURSORS[name]}"/>`;
+  const midBar = (x1, y1, x2, y2) =>
+    `<line pointer-events="none" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${accent}" stroke-width="${thick}"/>`;
+  const cx = c.x + c.w / 2;
+  const cy = c.y + c.h / 2;
+
+  return (
+    `<path pointer-events="none" fill="rgba(0,0,0,0.55)" fill-rule="evenodd" ` +
+    `d="M${f.crop.x} ${f.crop.y}h${f.crop.w}v${f.crop.h}h${-f.crop.w}z` +
+    `M${c.x} ${c.y}h${c.w}v${c.h}h${-c.w}z"/>` +
+    `<rect data-handle="move" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="transparent" style="cursor:move"/>` +
+    `<rect pointer-events="none" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="none" ` +
+    `stroke="${accent}" stroke-width="${1.5 / ds}"/>` +
+    midBar(cx - bar / 2, c.y, cx + bar / 2, c.y) +
+    midBar(cx - bar / 2, bottom, cx + bar / 2, bottom) +
+    midBar(c.x, cy - bar / 2, c.x, cy + bar / 2) +
+    midBar(right, cy - bar / 2, right, cy + bar / 2) +
+    edge('n', c.x, c.y, right, c.y) +
+    edge('s', c.x, bottom, right, bottom) +
+    edge('w', c.x, c.y, c.x, bottom) +
+    edge('e', right, c.y, right, bottom) +
+    corner('nw', c.x, c.y, 1, 1) +
+    corner('ne', right, c.y, -1, 1) +
+    corner('sw', c.x, bottom, 1, -1) +
+    corner('se', right, bottom, -1, -1)
+  );
+}
+
+// Handles of the selected shape: two end points for lines and arrows, eight
+// points around rectangles and ellipses. Text can be moved but not resized.
+function selectionMarkup(shape, element, ds) {
+  const accent = '#d97757';
+  const size = 9 / ds;
+  const handle = ([name, x, y]) =>
+    `<rect data-shape-handle="${name}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" ` +
+    `fill="#ffffff" stroke="${accent}" stroke-width="${1.5 / ds}" style="cursor:${HANDLE_CURSORS[name]}"/>`;
+
+  if (shape.type === 'line' || shape.type === 'arrow') {
+    return [['p1', shape.x1, shape.y1], ['p2', shape.x2, shape.y2]].map(handle).join('');
+  }
+  if (shape.type === 'text') {
+    const box = element.getBBox();
+    const margin = 5 / ds;
+    return (
+      `<rect pointer-events="none" x="${box.x - margin}" y="${box.y - margin}" ` +
+      `width="${box.width + 2 * margin}" height="${box.height + 2 * margin}" fill="none" ` +
+      `stroke="${accent}" stroke-width="${1.5 / ds}" stroke-dasharray="${5 / ds} ${4 / ds}"/>`
+    );
+  }
+  const b = {
+    x: Math.min(shape.x1, shape.x2),
+    y: Math.min(shape.y1, shape.y2),
+    w: Math.abs(shape.x2 - shape.x1),
+    h: Math.abs(shape.y2 - shape.y1),
+  };
+  return (
+    `<rect pointer-events="none" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" ` +
+    `stroke="${accent}" stroke-width="${1 / ds}"/>` + boxPoints(b).map(handle).join('')
+  );
+}
+
 function renderOverlay() {
-  const f = frameOf();
+  const f = displayFrame();
   const ds = zoom / scale;
   overlay.setAttribute('viewBox', `${f.crop.x} ${f.crop.y} ${f.crop.w} ${f.crop.h}`);
 
   const shapes = draft ? [...state.shapes, draft] : state.shapes;
   let markup = shapes.map((shape) => shapeSvg(shape, scale, 14 / ds)).join('');
-  if (pendingCrop) {
-    const c = pendingCrop;
-    markup +=
-      `<path pointer-events="none" fill="rgba(0,0,0,0.5)" fill-rule="evenodd" ` +
-      `d="M${f.crop.x} ${f.crop.y}h${f.crop.w}v${f.crop.h}h${-f.crop.w}z` +
-      `M${c.x} ${c.y}h${c.w}v${c.h}h${-c.w}z"/>` +
-      `<rect pointer-events="none" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" ` +
-      `fill="none" stroke="#d97757" stroke-width="${2 / ds}"/>`;
-  }
+  if (tool === 'crop' && cropBox) markup += cropMarkup(f, ds);
   overlay.innerHTML = markup;
 
-  const selected = selectedId && overlay.querySelector(`[data-id="${selectedId}"]`);
-  if (selected) {
-    const box = selected.getBBox();
-    const margin = 6 / ds;
-    overlay.insertAdjacentHTML(
-      'beforeend',
-      `<rect pointer-events="none" x="${box.x - margin}" y="${box.y - margin}" ` +
-        `width="${box.width + 2 * margin}" height="${box.height + 2 * margin}" fill="none" ` +
-        `stroke="#d97757" stroke-width="${1.5 / ds}" stroke-dasharray="${5 / ds} ${4 / ds}"/>`
-    );
+  if (tool === 'crop') {
+    if (cropBox) $('crop-size').textContent = `${cropBox.w} × ${cropBox.h} px`;
+    return;
+  }
+  const shape = selectedShape();
+  const element = shape && overlay.querySelector(`[data-id="${shape.id}"]`);
+  if (element) {
+    element.classList.add('is-selected');
+    overlay.insertAdjacentHTML('beforeend', selectionMarkup(shape, element, ds));
   }
 }
 
+const TOOL_NAMES = {
+  select: 'Select',
+  crop: 'Crop',
+  rect: 'Rectangle',
+  ellipse: 'Ellipse',
+  arrow: 'Arrow',
+  line: 'Line',
+  text: 'Text',
+};
+
 function refreshControls() {
   for (const button of $('tools').children) {
-    button.classList.toggle('is-on', button.dataset.tool === tool);
+    const on = button.dataset.tool === tool;
+    button.classList.toggle('is-on', on);
+    button.setAttribute('aria-pressed', String(on));
   }
   for (const button of $('sizes').children) {
     button.classList.toggle('is-on', button.dataset.size === style.size);
   }
+  $('tool-name').textContent = TOOL_NAMES[tool];
   $('color').value = style.color;
   overlay.classList.toggle('is-select', tool === 'select');
+  overlay.classList.toggle('is-crop', tool === 'crop');
+  $('shot').classList.toggle('is-cropping', tool === 'crop');
   overlay.classList.toggle('is-text', tool === 'text');
 
-  $('apply-crop').hidden = $('cancel-crop').hidden = !pendingCrop;
-  $('remove-crop').hidden = !state.crop || Boolean(pendingCrop);
+  // The options bar shows the settings of the active tool only.
+  $('crop-group').hidden = tool !== 'crop';
+  $('style-group').hidden = tool === 'crop';
   $('delete').hidden = !selectedId;
 
   $('undo').textContent = `Undo (${undoStack.length})`;
@@ -268,9 +401,18 @@ function refreshControls() {
   $('info').querySelector('.switch-state').textContent = state.info ? 'On' : 'Off';
 }
 
+// Fits the whole image in the window, never enlarging it. A very long page
+// would become a thin strip, so it keeps a readable width and scrolls instead.
 function fitZoom() {
-  const available = $('preview').clientWidth - 40;
-  zoom = Math.min(1, available / (frameOf().outWidth / scale));
+  const preview = $('preview');
+  const f = displayFrame();
+  const width = f.outWidth / scale;
+  const height = f.outHeight / scale;
+  const availableWidth = Math.max(100, preview.clientWidth - 40);
+  const availableHeight = Math.max(100, preview.clientHeight - 40);
+  const fit = Math.min(1, availableWidth / width, availableHeight / height);
+  const readable = Math.min(1, availableWidth / width, MIN_FIT_WIDTH / width);
+  zoom = Math.max(fit, readable);
   if (!(zoom > 0)) zoom = 1;
 }
 
@@ -314,7 +456,10 @@ function restore(from, to) {
   snapshot = from.pop();
   state = JSON.parse(snapshot);
   selectedId = null;
-  pendingCrop = null;
+  if (tool === 'crop') {
+    tool = 'select';
+    cropBox = null;
+  }
   persist();
   layout();
 }
@@ -323,51 +468,119 @@ function restore(from, to) {
 
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const selectedShape = () => state.shapes.find((shape) => shape.id === selectedId);
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 function setTool(next) {
   closeTextInput(true);
+  if (next === tool) return;
+  if (tool === 'crop') applyCrop(); // leaving the crop tool keeps the crop
   tool = next;
-  if (tool !== 'crop') pendingCrop = null;
-  if (tool !== 'select') selectedId = null;
-  renderOverlay();
-  refreshControls();
+  if (tool === 'crop') {
+    cropBox = state.crop ? { ...state.crop } : fullBox();
+    selectedId = null;
+    fitZoom();
+  }
+  layout();
+}
+
+function applyCrop() {
+  if (tool !== 'crop') return;
+  const box = cropBox;
+  const isFull = box.w === fullWidth && box.h === fullHeight;
+  tool = 'select';
+  cropBox = null;
+  state.crop = isFull ? null : box;
+  commit();
+  fitZoom();
+  layout();
+}
+
+function cancelCrop() {
+  if (tool !== 'crop') return;
+  tool = 'select';
+  cropBox = null;
+  fitZoom();
+  layout();
 }
 
 // Pointer position in image pixels.
 function pointOf(event) {
   const rect = overlay.getBoundingClientRect();
-  const { crop } = frameOf();
+  const { crop } = displayFrame();
   return {
     x: crop.x + ((event.clientX - rect.left) / rect.width) * crop.w,
     y: crop.y + ((event.clientY - rect.top) / rect.height) * crop.h,
   };
 }
 
-function cropBetween(a, b) {
-  const { crop } = frameOf();
-  const clampX = (v) => Math.min(crop.x + crop.w, Math.max(crop.x, Math.round(v)));
-  const clampY = (v) => Math.min(crop.y + crop.h, Math.max(crop.y, Math.round(v)));
-  const x1 = clampX(Math.min(a.x, b.x));
-  const x2 = clampX(Math.max(a.x, b.x));
-  const y1 = clampY(Math.min(a.y, b.y));
-  const y2 = clampY(Math.max(a.y, b.y));
-  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+// The crop box after dragging `handle` by (dx, dy) from its original place.
+function dragCropBox(orig, handle, dx, dy) {
+  let left = orig.x;
+  let top = orig.y;
+  let right = orig.x + orig.w;
+  let bottom = orig.y + orig.h;
+  if (handle === 'move') {
+    left = clamp(orig.x + dx, 0, fullWidth - orig.w);
+    top = clamp(orig.y + dy, 0, fullHeight - orig.h);
+    right = left + orig.w;
+    bottom = top + orig.h;
+  } else {
+    if (handle.includes('w')) left = clamp(left + dx, 0, right - MIN_CROP);
+    if (handle.includes('e')) right = clamp(right + dx, left + MIN_CROP, fullWidth);
+    if (handle.includes('n')) top = clamp(top + dy, 0, bottom - MIN_CROP);
+    if (handle.includes('s')) bottom = clamp(bottom + dy, top + MIN_CROP, fullHeight);
+  }
+  left = Math.round(left);
+  top = Math.round(top);
+  return { x: left, y: top, w: Math.round(right) - left, h: Math.round(bottom) - top };
+}
+
+// Moves one handle of the selected shape to `point`.
+function resizeShape(shape, handle, point) {
+  if (handle === 'p1') {
+    shape.x1 = point.x;
+    shape.y1 = point.y;
+  } else if (handle === 'p2') {
+    shape.x2 = point.x;
+    shape.y2 = point.y;
+  } else {
+    if (handle.includes('w')) shape.x1 = point.x;
+    if (handle.includes('e')) shape.x2 = point.x;
+    if (handle.includes('n')) shape.y1 = point.y;
+    if (handle.includes('s')) shape.y2 = point.y;
+  }
 }
 
 overlay.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 || tool === 'text') return;
   const point = pointOf(event);
-  if (tool === 'select') {
-    const hit = event.target.closest('[data-id]');
-    selectedId = hit ? hit.dataset.id : null;
-    if (hit) drag = { kind: 'move', last: point, moved: false };
-    refreshControls();
-  } else if (tool === 'crop') {
-    pendingCrop = null;
-    drag = { kind: 'crop', start: point };
+
+  if (tool === 'crop') {
+    const handle = event.target.closest('[data-handle]');
+    if (!handle) return;
+    drag = { kind: 'crop', handle: handle.dataset.handle, start: point, orig: { ...cropBox } };
   } else {
-    draft = { id: newId(), type: tool, x1: point.x, y1: point.y, x2: point.x, y2: point.y, ...style };
-    drag = { kind: 'draw' };
+    const handle = event.target.closest('[data-shape-handle]');
+    const hit = event.target.closest('[data-id]');
+    const shape = selectedShape();
+    if (handle && shape) {
+      // Put the box's corners in order so "w" is x1, "n" is y1, and so on.
+      if (shape.type === 'rect' || shape.type === 'ellipse') {
+        [shape.x1, shape.x2] = [Math.min(shape.x1, shape.x2), Math.max(shape.x1, shape.x2)];
+        [shape.y1, shape.y2] = [Math.min(shape.y1, shape.y2), Math.max(shape.y1, shape.y2)];
+      }
+      drag = { kind: 'resize', handle: handle.dataset.shapeHandle };
+    } else if (hit && (tool === 'select' || hit.dataset.id === selectedId)) {
+      selectedId = hit.dataset.id;
+      drag = { kind: 'move', last: point };
+    } else if (tool === 'select') {
+      selectedId = null;
+    } else {
+      selectedId = null;
+      draft = { id: newId(), type: tool, x1: point.x, y1: point.y, x2: point.x, y2: point.y, ...style };
+      drag = { kind: 'draw' };
+    }
+    refreshControls();
   }
   if (drag) overlay.setPointerCapture(event.pointerId);
   renderOverlay();
@@ -376,13 +589,15 @@ overlay.addEventListener('pointerdown', (event) => {
 overlay.addEventListener('pointermove', (event) => {
   if (!drag) return;
   const point = pointOf(event);
-  if (drag.kind === 'move') {
+  if (drag.kind === 'crop') {
+    cropBox = dragCropBox(drag.orig, drag.handle, point.x - drag.start.x, point.y - drag.start.y);
+  } else if (drag.kind === 'resize') {
+    const shape = selectedShape();
+    if (shape) resizeShape(shape, drag.handle, point);
+  } else if (drag.kind === 'move') {
     const shape = selectedShape();
     if (shape) moveShape(shape, point.x - drag.last.x, point.y - drag.last.y);
     drag.last = point;
-    drag.moved = true;
-  } else if (drag.kind === 'crop') {
-    pendingCrop = cropBetween(drag.start, point);
   } else {
     draft.x2 = point.x;
     draft.y2 = point.y;
@@ -392,23 +607,21 @@ overlay.addEventListener('pointermove', (event) => {
 
 function endDrag() {
   if (!drag) return;
-  const { kind, moved } = drag;
+  const { kind } = drag;
   drag = null;
-  if (kind === 'move') {
-    if (moved) commit();
-  } else if (kind === 'crop') {
-    if (pendingCrop && (pendingCrop.w < MIN_CROP || pendingCrop.h < MIN_CROP)) pendingCrop = null;
-    renderOverlay();
-    refreshControls();
-  } else {
+  if (kind === 'draw') {
     const shape = draft;
     draft = null;
-    if (isTiny(shape, 4 * scale)) renderOverlay();
-    else {
-      state.shapes.push(shape);
-      commit();
+    if (isTiny(shape, 4 * scale)) {
+      renderOverlay();
+      return;
     }
+    // The new shape stays selected so it can be adjusted straight away.
+    state.shapes.push(shape);
+    selectedId = shape.id;
   }
+  if (kind !== 'crop') commit(); // records an undo step only if something changed
+  renderOverlay();
 }
 overlay.addEventListener('pointerup', endDrag);
 overlay.addEventListener('pointercancel', endDrag);
@@ -449,17 +662,11 @@ function closeTextInput(keep) {
   const text = input.value.trim();
   input.remove();
   if (keep && text) {
-    state.shapes.push({ id: newId(), type: 'text', x, y, text, ...style });
+    const shape = { id: newId(), type: 'text', x, y, text, ...style };
+    state.shapes.push(shape);
+    selectedId = shape.id;
     commit();
   }
-}
-
-function applyCrop() {
-  if (!pendingCrop) return;
-  state.crop = pendingCrop;
-  pendingCrop = null;
-  tool = 'select';
-  commit();
 }
 
 function deleteSelected() {
@@ -653,6 +860,7 @@ async function copyImage() {
 
 async function withBusy(label, task) {
   closeTextInput(true);
+  if (tool === 'crop') applyCrop(); // export what the crop box shows
   exportButtons.forEach((button) => (button.disabled = true));
   setStatus(label);
   try {
@@ -716,24 +924,44 @@ function wire() {
   $('color').addEventListener('change', (event) => setStyle({ color: event.target.value }));
 
   $('apply-crop').addEventListener('click', applyCrop);
-  $('cancel-crop').addEventListener('click', () => {
-    pendingCrop = null;
+  $('cancel-crop').addEventListener('click', cancelCrop);
+  $('reset-crop').addEventListener('click', () => {
+    cropBox = fullBox();
     renderOverlay();
-    refreshControls();
-  });
-  $('remove-crop').addEventListener('click', () => {
-    state.crop = null;
-    commit();
   });
   $('delete').addEventListener('click', deleteSelected);
   $('undo').addEventListener('click', () => restore(undoStack, redoStack));
   $('redo').addEventListener('click', () => restore(redoStack, undoStack));
+
+  const setZoom = (value) => {
+    zoom = value;
+    layout();
+  };
+  const fit = () => {
+    fitZoom();
+    layout();
+  };
   $('zoom-in').addEventListener('click', () => stepZoom(1));
   $('zoom-out').addEventListener('click', () => stepZoom(-1));
+  $('zoom-fit').addEventListener('click', fit);
+  // Ctrl/Cmd + wheel (and trackpad pinch) zooms the image, not the page.
+  let lastWheelZoom = 0;
+  $('preview').addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      if (event.timeStamp - lastWheelZoom < 120) return;
+      lastWheelZoom = event.timeStamp;
+      stepZoom(event.deltaY < 0 ? 1 : -1);
+    },
+    { passive: false }
+  );
 
   // Frame popover: live preview while typing, one undo step per change.
   const framePanel = $('frame-panel');
   const toggleFrame = (open) => {
+    if (open && tool === 'crop') applyCrop(); // the frame is hidden while cropping
     framePanel.hidden = !open;
     $('frame').setAttribute('aria-expanded', String(open));
   };
@@ -741,15 +969,15 @@ function wire() {
   document.addEventListener('pointerdown', (event) => {
     if (!framePanel.hidden && !event.target.closest('.anchor')) toggleFrame(false);
   });
-  for (const [id, key, max] of [['padding', 'padding', 400], ['border', 'border', 40]]) {
-    const read = () => Math.min(max, Math.max(0, Math.round(Number($(id).value) || 0)));
+  for (const [id, max] of [['padding', 400], ['border', 40]]) {
+    const read = () => clamp(Math.round(Number($(id).value) || 0), 0, max);
     $(id).addEventListener('input', () => {
-      state[key] = read();
+      state[id] = read();
       layout();
     });
     $(id).addEventListener('change', () => {
-      state[key] = read();
-      $(id).value = state[key];
+      state[id] = read();
+      $(id).value = state[id];
       commit();
     });
   }
@@ -760,7 +988,7 @@ function wire() {
 
   const toolKeys = { v: 'select', c: 'crop', r: 'rect', e: 'ellipse', a: 'arrow', l: 'line', t: 'text' };
   document.addEventListener('keydown', (event) => {
-    if ($('toolbar').hidden || event.target.closest('input, select, textarea')) return;
+    if ($('toolbar').hidden || event.target.closest?.('input, select, textarea')) return;
     const key = event.key.toLowerCase();
     if ((event.metaKey || event.ctrlKey) && key === 'z') {
       event.preventDefault();
@@ -776,11 +1004,21 @@ function wire() {
     } else if (key === 'enter') {
       applyCrop();
     } else if (key === 'escape') {
-      pendingCrop = null;
-      selectedId = null;
       toggleFrame(false);
-      renderOverlay();
-      refreshControls();
+      if (tool === 'crop') cancelCrop();
+      else {
+        selectedId = null;
+        renderOverlay();
+        refreshControls();
+      }
+    } else if (key === '+' || key === '=') {
+      stepZoom(1);
+    } else if (key === '-') {
+      stepZoom(-1);
+    } else if (key === '0') {
+      fit();
+    } else if (key === '1') {
+      setZoom(1);
     } else if (toolKeys[key]) {
       setTool(toolKeys[key]);
     }
@@ -792,10 +1030,26 @@ function wire() {
   });
 }
 
-$('options').addEventListener('click', () => {
-  if (globalThis.chrome?.runtime?.openOptionsPage) chrome.runtime.openOptionsPage();
-  else window.open('options.html');
-});
+// Opens the options page right next to this tab, or switches to it if it is
+// already open in this window.
+async function openOptions() {
+  const tabs = globalThis.chrome?.tabs;
+  if (!tabs) {
+    window.open('options.html'); // not running as an extension
+    return;
+  }
+  const url = chrome.runtime.getURL('options.html');
+  const current = await tabs.getCurrent();
+  let existing;
+  try {
+    [existing] = await tabs.query({ url, windowId: current.windowId });
+  } catch {
+    // Without a match the page is simply opened again.
+  }
+  if (existing) await tabs.update(existing.id, { active: true });
+  else await tabs.create({ url, index: current.index + 1, openerTabId: current.id });
+}
+$('options').addEventListener('click', () => openOptions().catch(console.error));
 
 async function init() {
   settings = await loadSettings();
@@ -853,6 +1107,7 @@ async function init() {
   $('progress').hidden = true;
   $('stage').hidden = false;
   $('toolbar').hidden = false;
+  $('tools').hidden = false;
   wire();
   fitZoom();
   layout();
