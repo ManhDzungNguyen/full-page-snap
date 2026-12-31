@@ -34,28 +34,48 @@
     return best;
   }
 
+  // Every element of the page, including those inside open shadow roots.
+  function* allElements(root) {
+    for (const el of root.querySelectorAll('*')) {
+      yield el;
+      if (el.shadowRoot) yield* allElements(el.shadowRoot);
+    }
+  }
+
+  const HIDE = { visibility: 'hidden', opacity: '0', transition: 'none' };
+
   // Sticky elements would be repeated in every frame, and fixed ones too.
   // Sticky ones are put back into normal flow for the duration of the capture;
   // fixed ones are tracked so each can be shown in exactly one frame.
   function scanPositionedElements() {
-    const scope = state.scroller || document;
-    for (const el of scope.querySelectorAll('*')) {
-      if (state.fixed.has(el)) continue;
+    const scroller = state.scroller;
+    for (const el of allElements(document)) {
+      if (state.fixed.has(el) || state.seenSticky.has(el)) continue;
       const position = getComputedStyle(el).position;
       if (position === 'sticky') {
+        // With an inner scroller, sticky elements outside it never move.
+        if (scroller && !scroller.contains(el)) continue;
+        state.seenSticky.add(el);
         state.sticky.push({ el, cssText: el.style.cssText });
         el.style.setProperty('position', 'relative', 'important');
         for (const side of ['top', 'right', 'bottom', 'left']) {
           el.style.setProperty(side, 'auto', 'important');
         }
-      } else if (position === 'fixed' && !state.scroller) {
+      } else if (position === 'fixed') {
+        // A fixed wrapper around the scrolling area is the page itself.
+        if (scroller && el.contains(scroller)) continue;
         const rect = el.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) continue;
-        const middle = rect.top + rect.height / 2;
+        const original = {};
+        for (const name of Object.keys(HIDE)) {
+          original[name] = [el.style.getPropertyValue(name), el.style.getPropertyPriority(name)];
+        }
         state.fixed.set(el, {
-          anchor: middle < window.innerHeight / 2 ? 'top' : 'bottom',
-          value: el.style.getPropertyValue('visibility'),
-          priority: el.style.getPropertyPriority('visibility'),
+          // Bars in the lower half belong to the end of the page; everything
+          // else (headers, tall side panels) belongs to the start.
+          anchor: rect.top >= window.innerHeight / 2 ? 'bottom' : 'top',
+          original,
+          hidden: false,
         });
       }
     }
@@ -63,15 +83,34 @@
 
   // Top-anchored fixed elements (headers) appear only in the first frame and
   // bottom-anchored ones (footers, chat buttons) only in the last.
+  // Opacity is set as well as visibility: a child can override visibility.
+  function setFixedHidden(el, info, hidden) {
+    if (info.hidden === hidden) return;
+    info.hidden = hidden;
+    for (const name of Object.keys(HIDE)) {
+      if (hidden) el.style.setProperty(name, HIDE[name], 'important');
+      else el.style.setProperty(name, ...info.original[name]);
+    }
+  }
+
   function applyFixedVisibility(isFirst, isLast) {
     for (const [el, info] of state.fixed) {
       const show = (info.anchor === 'top' && isFirst) || (info.anchor === 'bottom' && isLast);
-      if (show) {
-        el.style.setProperty('visibility', info.value, info.priority);
-      } else {
-        el.style.setProperty('visibility', 'hidden', 'important');
-      }
+      setFixedHidden(el, info, !show);
     }
+  }
+
+  // The colour behind the page, used where nothing is drawn in the result.
+  function pageBackground() {
+    const chain = [];
+    for (let el = state.scroller; el; el = el.parentElement) chain.push(el);
+    chain.push(document.body, document.documentElement);
+    for (const el of chain) {
+      if (!el) continue;
+      const color = getComputedStyle(el).backgroundColor;
+      if (color && color !== 'transparent' && !/,\s*0\)$/.test(color)) return color;
+    }
+    return '#ffffff';
   }
 
   function getScroll() {
@@ -83,21 +122,30 @@
     else window.scrollTo(window.scrollX, y);
   }
 
+  // `clip` is the part of the viewport that actually scrolls, in CSS pixels.
+  // Everything outside it stays put and must be drawn only once.
   function metrics() {
+    const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     if (state.scroller) {
-      const rect = state.scroller.getBoundingClientRect();
+      const el = state.scroller;
+      const rect = el.getBoundingClientRect();
+      const clamp = (value, max) => Math.min(max, Math.max(0, value));
+      const left = clamp(rect.left + el.clientLeft, viewportWidth);
+      const top = clamp(rect.top + el.clientTop, viewportHeight);
+      const right = clamp(rect.left + el.clientLeft + el.clientWidth, viewportWidth);
+      const bottom = clamp(rect.top + el.clientTop + el.clientHeight, viewportHeight);
       return {
-        maxScroll: Math.max(0, state.scroller.scrollHeight - state.scroller.clientHeight),
-        step: Math.max(1, state.scroller.clientHeight),
-        clipTop: Math.min(viewportHeight, Math.max(0, rect.top)),
+        maxScroll: Math.max(0, el.scrollHeight - el.clientHeight),
+        step: Math.max(1, Math.floor(bottom - top)),
+        clip: { left, top, right, bottom },
       };
     }
     const root = document.scrollingElement || document.documentElement;
     return {
       maxScroll: Math.max(0, root.scrollHeight - viewportHeight),
       step: viewportHeight,
-      clipTop: 0,
+      clip: { left: 0, top: 0, right: viewportWidth, bottom: viewportHeight },
     };
   }
 
@@ -109,6 +157,7 @@
         scroller,
         originalScroll: scroller ? scroller.scrollTop : window.scrollY,
         sticky: [],
+        seenSticky: new WeakSet(),
         fixed: new Map(),
       };
       if (scroller) scroller.setAttribute(SCROLLER_ATTR, '');
@@ -126,7 +175,11 @@
 
       scanPositionedElements();
       await nextPaint();
-      return { viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
+      return {
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        background: pageBackground(),
+      };
     },
 
     // Scrolls to `y`, lets the page settle, and reports where it actually ended up.
@@ -148,9 +201,7 @@
       if (!state) return;
       document.getElementById(STYLE_ID)?.remove();
       for (const { el, cssText } of state.sticky) el.style.cssText = cssText;
-      for (const [el, info] of state.fixed) {
-        el.style.setProperty('visibility', info.value, info.priority);
-      }
+      for (const [el, info] of state.fixed) setFixedHidden(el, info, false);
       state.scroller?.removeAttribute(SCROLLER_ATTR);
       setScroll(state.originalScroll);
       state = null;

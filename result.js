@@ -106,17 +106,41 @@ async function stitch() {
     canvases.push({ canvas, top, ctx: canvas.getContext('2d') });
   }
 
-  for (let i = 0; i < capture.frames.length; i++) {
+  // Where no frame draws (beside a side panel that does not scroll), show the
+  // page's own background rather than transparency.
+  for (const { canvas, ctx } of canvases) {
+    ctx.fillStyle = capture.background || '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Copies one rectangle of a frame (image pixels) to the same x, at destY.
+  const draw = (bitmap, x, y, w, h, destY) => {
+    if (w <= 0 || h <= 0) return;
+    for (const { canvas, top, ctx } of canvases) {
+      if (destY + h <= top || destY >= top + canvas.height) continue;
+      ctx.drawImage(bitmap, x, y, w, h, x, destY - top, w, h);
+    }
+  };
+
+  const lastIndex = capture.frames.length - 1;
+  for (let i = 0; i <= lastIndex; i++) {
     showProgress(i, capture.frames.length);
     const frame = capture.frames[i];
     const bitmap = i === 0 ? first : await createImageBitmap(await getFrame(capture.id, i));
-    // Rows above clipTop belong to page chrome already drawn by the first frame.
-    const sourceY = Math.round(frame.clipTop * scale);
-    const sourceHeight = bitmap.height - sourceY;
-    const destY = Math.round(frame.y * scale) + sourceY;
-    for (const { canvas, top, ctx } of canvases) {
-      if (destY + sourceHeight <= top || destY >= top + canvas.height) continue;
-      ctx.drawImage(bitmap, 0, sourceY, width, sourceHeight, 0, destY - top, width, sourceHeight);
+    const offset = Math.round(frame.y * scale);
+    if (i === 0) {
+      draw(bitmap, 0, 0, width, bitmap.height, 0);
+    } else {
+      // Later frames contribute only the part of the viewport that scrolls;
+      // the page chrome around it was already drawn by the first frame.
+      const clip = frame.clip || { left: 0, top: frame.clipTop || 0, right: Infinity, bottom: Infinity };
+      const x = Math.min(width, Math.round(clip.left * scale));
+      const y = Math.min(bitmap.height, Math.round(clip.top * scale));
+      const right = Math.min(width, Math.round(clip.right * scale));
+      const bottom = Math.min(bitmap.height, Math.round(clip.bottom * scale));
+      draw(bitmap, x, y, right - x, bottom - y, offset + y);
+      // Chrome below the scrolling area ends the page, so the last frame draws it.
+      if (i === lastIndex) draw(bitmap, 0, bottom, width, bitmap.height - bottom, offset + bottom);
     }
     bitmap.close();
   }

@@ -65,7 +65,7 @@ async function captureFullPage(tab) {
       );
     }
 
-    const { viewportWidth, viewportHeight } = await callPage(tabId, 'prepare');
+    const { viewportWidth, viewportHeight, background } = await callPage(tabId, 'prepare');
     const frames = [];
     let y = 0;
     let lastCaptureAt = 0;
@@ -93,7 +93,7 @@ async function captureFullPage(tab) {
 
       const blob = await (await fetch(dataUrl)).blob();
       await putFrame(id, i, blob);
-      frames.push({ y: pos.y, clipTop: i === 0 ? 0 : pos.clipTop });
+      frames.push({ y: pos.y, clip: pos.clip });
 
       const progress = Math.min(1, (pos.y + pos.step) / (pos.maxScroll + pos.step));
       await setBadge(tabId, `${Math.round(progress * 100)}%`);
@@ -112,6 +112,7 @@ async function captureFullPage(tab) {
       title: tab.title || '',
       viewportWidth,
       viewportHeight,
+      background,
       frames,
       truncated: !reachedEnd,
     });

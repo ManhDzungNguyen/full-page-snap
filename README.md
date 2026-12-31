@@ -82,6 +82,7 @@ Click the sliders icon at the top of the editor: the options open in a dialog ov
 
 - The page is scrolled one screen at a time and each screen is captured, then the pieces are joined.
 - Fixed headers are kept only in the first screen and fixed footers only in the last, so they do not repeat down the image. Sticky elements are returned to their normal place during the capture.
+- When a page scrolls inside one panel instead of the whole document, only that panel is stitched down the image. The header, side panels and footer around it are drawn once.
 - If the page itself does not scroll but a large area inside it does (common in web apps), that area is scrolled instead.
 - Pages that keep growing as they scroll are stopped after 120 screens, and the editor says so.
 
