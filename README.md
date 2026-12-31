@@ -64,7 +64,7 @@ Very long pages are saved as several image files, because browsers cannot build 
 
 ## Options
 
-Click the sliders icon at the top of the editor (the options open in the tab next to it), or right-click the extension icon and choose **Options**. The icon beside it switches the theme. Changes save automatically.
+Click the sliders icon at the top of the editor: the options open in a dialog over the screenshot, so you stay on the same page. Right-clicking the extension icon and choosing **Options** opens the same options as a page. The icon beside the sliders switches the theme. Changes save automatically.
 
 ![The options page in the light theme](docs/options.jpg)
 

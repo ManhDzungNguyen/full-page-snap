@@ -1,6 +1,9 @@
 import { loadSettings, saveSettings, cleanDirectory } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
+if (new URLSearchParams(location.search).has('embed')) {
+  document.documentElement.classList.add('is-embedded');
+}
 const settings = await loadSettings();
 
 let statusTimer;

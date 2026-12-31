@@ -1,3 +1,8 @@
+/* Inside the editor's options dialog the dialog supplies the title bar. */
+.is-embedded header {
+  display: none;
+}
+
 main {
   flex: 1 1 0;
   overflow: auto;

@@ -255,6 +255,46 @@ select:focus-visible {
   color: var(--text);
 }
 
+/* Dialog: a panel with a 1px outline over a dimmed page. */
+.dialog {
+  flex-direction: column;
+  width: min(680px, calc(100vw - 40px));
+  height: min(720px, calc(100vh - 40px));
+  padding: 0;
+  border: 1px solid var(--border);
+  background-color: var(--panel);
+  color: var(--text);
+}
+
+.dialog[open] {
+  display: flex;
+}
+
+.dialog::backdrop {
+  background-color: rgb(0 0 0 / 55%);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--space-12);
+  min-height: var(--size-header);
+  padding: var(--space-8) var(--space-20);
+  border-bottom: 1px solid var(--divider);
+}
+
+.dialog-head > .title {
+  flex: 1 1 0;
+}
+
+.dialog > iframe {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}
+
 .select,
 .input {
   width: 100%;

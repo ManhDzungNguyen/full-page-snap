@@ -991,7 +991,8 @@ function wire() {
 
   const toolKeys = { v: 'select', c: 'crop', r: 'rect', e: 'ellipse', a: 'arrow', l: 'line', t: 'text' };
   document.addEventListener('keydown', (event) => {
-    if ($('toolbar').hidden || event.target.closest?.('input, select, textarea')) return;
+    if ($('toolbar').hidden || optionsDialog.open) return;
+    if (event.target.closest?.('input, select, textarea')) return;
     const key = event.key.toLowerCase();
     if ((event.metaKey || event.ctrlKey) && key === 'z') {
       event.preventDefault();
@@ -1027,32 +1028,27 @@ function wire() {
     }
   });
 
-  globalThis.chrome?.storage?.onChanged.addListener(async () => {
+  const reloadSettings = async () => {
     settings = await loadSettings();
     labelFormatButtons();
-  });
+  };
+  globalThis.chrome?.storage?.onChanged.addListener(reloadSettings);
+  // Outside an extension the settings live in localStorage (see settings.js).
+  window.addEventListener('storage', (event) => event.key === 'settings' && reloadSettings());
 }
 
-// Opens the options page right next to this tab, or switches to it if it is
-// already open in this window.
-async function openOptions() {
-  const tabs = globalThis.chrome?.tabs;
-  if (!tabs) {
-    window.open('options.html'); // not running as an extension
-    return;
-  }
-  const url = chrome.runtime.getURL('options.html');
-  const current = await tabs.getCurrent();
-  let existing;
-  try {
-    [existing] = await tabs.query({ url, windowId: current.windowId });
-  } catch {
-    // Without a match the page is simply opened again.
-  }
-  if (existing) await tabs.update(existing.id, { active: true });
-  else await tabs.create({ url, index: current.index + 1, openerTabId: current.id });
-}
-$('options').addEventListener('click', () => openOptions().catch(console.error));
+// Options open in a dialog over the editor, so there is no tab to switch to.
+// The dialog shows options.html; changes reach this page through storage events.
+const optionsDialog = $('options-dialog');
+$('options').addEventListener('click', () => {
+  closeTextInput(true);
+  if (!$('options-frame').src) $('options-frame').src = 'options.html?embed=1';
+  optionsDialog.showModal();
+});
+$('options-close').addEventListener('click', () => optionsDialog.close());
+optionsDialog.addEventListener('click', (event) => {
+  if (event.target === optionsDialog) optionsDialog.close(); // click on the dimmed backdrop
+});
 
 async function init() {
   settings = await loadSettings();

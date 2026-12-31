@@ -136,6 +136,16 @@
       </div>
     </main>
     </div>
+
+    <!-- Options open here, on top of the editor; the page inside is options.html. -->
+    <dialog id="options-dialog" class="dialog" aria-labelledby="options-title">
+      <div class="dialog-head">
+        <div id="options-title" class="title">Options</div>
+        <span class="note">Changes save automatically.</span>
+        <button id="options-close" class="btn">Close options</button>
+      </div>
+      <iframe id="options-frame" title="Options"></iframe>
+    </dialog>
     <script type="module" src="result.js"></script>
   </body>
 </html>
