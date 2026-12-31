@@ -375,11 +375,13 @@ function refreshControls() {
     button.classList.toggle('is-on', on);
     button.setAttribute('aria-pressed', String(on));
   }
+  // Colour and size show the selected shape's own style, else the style new shapes get.
+  const shown = selectedShape() || style;
   for (const button of $('sizes').children) {
-    button.classList.toggle('is-on', button.dataset.size === style.size);
+    button.classList.toggle('is-on', button.dataset.size === shown.size);
   }
   $('tool-name').textContent = TOOL_NAMES[tool];
-  $('color').value = style.color;
+  $('color').value = shown.color;
   overlay.classList.toggle('is-select', tool === 'select');
   overlay.classList.toggle('is-crop', tool === 'crop');
   $('shot').classList.toggle('is-cropping', tool === 'crop');
@@ -387,7 +389,8 @@ function refreshControls() {
 
   // The options bar shows the settings of the active tool only.
   $('crop-group').hidden = tool !== 'crop';
-  $('style-group').hidden = tool === 'crop';
+  // Colour and size appear only when they apply: a drawing tool or a selected shape.
+  $('style-group').hidden = tool === 'crop' || (tool === 'select' && !selectedId);
   $('delete').hidden = !selectedId;
 
   $('undo').textContent = `Undo (${undoStack.length})`;
