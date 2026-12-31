@@ -1,0 +1,149 @@
+import { putFrame, saveCapture, pruneCaptures } from './db.js';
+import { loadSettings } from './settings.js';
+
+// Chrome allows at most two captureVisibleTab calls per second.
+const MIN_CAPTURE_INTERVAL_MS = 600;
+// Safety cap for endlessly growing pages (infinite scroll).
+const MAX_FRAMES = 120;
+
+const busyTabs = new Set();
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+chrome.action.onClicked.addListener((tab) => {
+  captureFullPage(tab);
+});
+
+// Calls a method of window.__fullPageSnap in the page and returns its result.
+async function callPage(tabId, method, ...args) {
+  const [injection] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: async (method, args) => {
+      try {
+        return { value: await window.__fullPageSnap[method](...args) };
+      } catch (error) {
+        return { error: String(error?.message || error) };
+      }
+    },
+    args: [method, args],
+  });
+  const result = injection?.result;
+  if (!result) throw new Error('The page did not respond.');
+  if (result.error) throw new Error(result.error);
+  return result.value;
+}
+
+async function setBadge(tabId, text) {
+  try {
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: '#d97757' });
+    await chrome.action.setBadgeText({ tabId, text });
+  } catch {
+    // The tab may have been closed; the badge is only cosmetic.
+  }
+}
+
+async function captureFullPage(tab) {
+  if (!tab?.id || busyTabs.has(tab.id)) return;
+  busyTabs.add(tab.id);
+
+  const tabId = tab.id;
+  const id = crypto.randomUUID();
+  let injected = false;
+  let resultUrl;
+  let openInBackground = false;
+
+  try {
+    await setBadge(tabId, '0%');
+    await pruneCaptures(id);
+
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+      injected = true;
+    } catch {
+      throw new Error(
+        'Chrome blocks extensions on this page (chrome:// pages, the Chrome Web Store ' +
+          'and a few other protected pages). Open a regular web page and capture again.'
+      );
+    }
+
+    const { viewportWidth, viewportHeight } = await callPage(tabId, 'prepare');
+    const frames = [];
+    let y = 0;
+    let lastCaptureAt = 0;
+    let reachedEnd = false;
+
+    for (let i = 0; i < MAX_FRAMES; i++) {
+      const pos = await callPage(tabId, 'moveTo', y, i === 0);
+      // The page could not scroll any further than the previous frame.
+      if (i > 0 && pos.y <= frames[i - 1].y) {
+        reachedEnd = true;
+        break;
+      }
+
+      const wait = MIN_CAPTURE_INTERVAL_MS - (Date.now() - lastCaptureAt);
+      if (wait > 0) await sleep(wait);
+
+      const [activeTab] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+      if (activeTab?.id !== tabId) {
+        throw new Error(
+          'The tab was switched away during the capture. Capture again and keep the tab in front until it finishes.'
+        );
+      }
+      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+      lastCaptureAt = Date.now();
+
+      const blob = await (await fetch(dataUrl)).blob();
+      await putFrame(id, i, blob);
+      frames.push({ y: pos.y, clipTop: i === 0 ? 0 : pos.clipTop });
+
+      const progress = Math.min(1, (pos.y + pos.step) / (pos.maxScroll + pos.step));
+      await setBadge(tabId, `${Math.round(progress * 100)}%`);
+
+      if (pos.atEnd) {
+        reachedEnd = true;
+        break;
+      }
+      y = pos.y + pos.step;
+    }
+
+    await saveCapture({
+      id,
+      createdAt: Date.now(),
+      url: tab.url || '',
+      title: tab.title || '',
+      viewportWidth,
+      viewportHeight,
+      frames,
+      truncated: !reachedEnd,
+    });
+    // With automatic downloads the result page opens in the background,
+    // saves the file and closes itself.
+    openInBackground = (await loadSettings()).autoDownload;
+    resultUrl = chrome.runtime.getURL(`result.html?id=${id}${openInBackground ? '&auto=1' : ''}`);
+  } catch (error) {
+    console.error(error);
+    const message = String(error?.message || error);
+    resultUrl = chrome.runtime.getURL(`result.html?error=${encodeURIComponent(message)}`);
+  } finally {
+    if (injected) {
+      try {
+        await callPage(tabId, 'restore');
+      } catch {
+        // The page navigated or closed; nothing left to restore.
+      }
+    }
+    await setBadge(tabId, '');
+    busyTabs.delete(tabId);
+  }
+
+  try {
+    await chrome.tabs.create({
+      url: resultUrl,
+      index: tab.index + 1,
+      openerTabId: tabId,
+      active: !openInBackground,
+    });
+  } catch {
+    // The captured tab was closed in the meantime.
+    await chrome.tabs.create({ url: resultUrl, active: !openInBackground });
+  }
+}

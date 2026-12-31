@@ -1,0 +1,280 @@
+/* Shared by every extension page. Follows the Photoshop Plugin UI design
+   system: flat surfaces, square corners, mono type, 1px rules and a single
+   orange. Components use tokens only; the two themes share one set of names. */
+
+:root {
+  color-scheme: light;
+  --panel: #faf9f5;
+  --field: #ffffff;
+  --selected: #f8ebe4;
+  --text: #3d3d3a;
+  --text-muted: #6b6a64;
+  --text-accent: #ad5234;
+  --text-error: #a1453f;
+  --accent: #d97757;
+  --on-accent: #1f1e1d;
+  --border: #918f87;
+  --border-soft: #d1cfc5;
+  --divider: #e8e6dc;
+
+  --font-mono: Consolas, Monaco, monospace;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-20: 20px;
+  --size-control: 32px;
+  --size-header: 52px;
+  --size-panel: 368px;
+  --size-frames: 22px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --panel: #262624;
+    --field: #30302e;
+    --selected: #3a2e28;
+    --text: #dedcd1;
+    --text-muted: #b0aea5;
+    --text-accent: #e38f71;
+    --text-error: #e5a59c;
+    --border: #73726c;
+    --border-soft: #4d4c48;
+    --divider: #3d3d3a;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --panel: #262624;
+  --field: #30302e;
+  --selected: #3a2e28;
+  --text: #dedcd1;
+  --text-muted: #b0aea5;
+  --text-accent: #e38f71;
+  --text-error: #e5a59c;
+  --border: #73726c;
+  --border-soft: #4d4c48;
+  --divider: #3d3d3a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--panel);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--space-20);
+  min-height: var(--size-header);
+  padding: var(--space-8) var(--space-20);
+  border-bottom: 1px solid var(--divider);
+}
+
+.info {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.title,
+.meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+}
+
+.meta,
+.note {
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+.status {
+  margin-right: var(--space-6);
+  color: var(--text-muted);
+}
+
+.status.is-error {
+  color: var(--text-error);
+}
+
+button,
+input,
+select {
+  margin: 0;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.btn {
+  height: var(--size-control);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--text);
+  background-color: transparent;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background-color: var(--field);
+}
+
+.btn-primary,
+.btn-primary:hover {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+/* Locked: dashed outline and muted text. */
+.btn:disabled,
+.btn:disabled:hover {
+  border: 1px dashed var(--border);
+  background-color: transparent;
+  color: var(--text-muted);
+  font-weight: 400;
+  cursor: default;
+}
+
+.tool {
+  height: var(--size-control);
+  padding: 0 var(--space-8);
+  border: 0;
+  background-color: transparent;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tool:hover {
+  color: var(--text);
+}
+
+/* Segmented: one option selected at a time. */
+.seg {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.opt {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--size-control);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border-soft);
+  background-color: transparent;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.opt:hover {
+  background-color: var(--field);
+}
+
+.opt.is-on {
+  border-color: var(--accent);
+  background-color: var(--selected);
+  color: var(--text);
+}
+
+.select,
+.input {
+  width: 100%;
+  height: var(--size-control);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  background-color: var(--field);
+}
+
+/* Switch: the state is always written next to it. */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+
+.switch {
+  position: relative;
+  width: 32px;
+  height: 16px;
+  border: 1px solid var(--border);
+}
+
+.knob {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 10px;
+  height: 10px;
+  background-color: var(--border);
+}
+
+.switch-row[aria-checked='true'] > .switch {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+
+.switch-row[aria-checked='true'] > .switch > .knob {
+  left: 18px;
+  background-color: var(--on-accent);
+}
+
+.switch-state {
+  min-width: 24px;
+  color: var(--text-muted);
+  text-align: left;
+}

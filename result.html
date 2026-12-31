@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Full Page Snap</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="result.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="info">
+        <div id="title" class="title">Full Page Snap</div>
+        <div id="meta" class="meta"></div>
+      </div>
+      <div class="actions">
+        <span id="status" class="status" role="status"></span>
+        <button id="theme" class="tool" title="Switch between system, dark and light">Theme: System</button>
+        <button id="options" class="tool">Options</button>
+        <button id="copy" class="btn" disabled>Copy image</button>
+        <button id="pdf" class="btn" disabled>Download PDF</button>
+        <button id="alt" class="btn" disabled>Download JPEG</button>
+        <button id="main" class="btn btn-primary" disabled>Download PNG</button>
+      </div>
+    </header>
+
+    <div id="toolbar" class="toolbar" hidden>
+      <div id="tools" class="group" role="group" aria-label="Tool">
+        <button class="opt is-on" data-tool="select" title="Select, move and delete shapes (V)">Select</button>
+        <button class="opt" data-tool="crop" title="Drag to choose the part to keep (C)">Crop</button>
+        <button class="opt" data-tool="rect" title="Rectangle (R)">Rectangle</button>
+        <button class="opt" data-tool="ellipse" title="Ellipse (E)">Ellipse</button>
+        <button class="opt" data-tool="arrow" title="Arrow (A)">Arrow</button>
+        <button class="opt" data-tool="line" title="Line (L)">Line</button>
+        <button class="opt" data-tool="text" title="Click to place text (T)">Text</button>
+      </div>
+
+      <div class="group">
+        <label class="inline" for="color">Colour</label>
+        <input id="color" class="swatch" type="color" value="#d93025" />
+        <div id="sizes" class="group" role="group" aria-label="Stroke and text size">
+          <button class="opt" data-size="s">Thin</button>
+          <button class="opt is-on" data-size="m">Medium</button>
+          <button class="opt" data-size="l">Thick</button>
+        </div>
+      </div>
+
+      <div class="group anchor">
+        <button id="frame" class="btn" aria-expanded="false" aria-controls="frame-panel">Frame</button>
+        <div id="frame-panel" class="popover" hidden>
+          <div class="field">
+            <label for="padding">Padding</label>
+            <input id="padding" class="input number" type="number" min="0" max="400" step="1" value="0" />
+            <span class="unit">px</span>
+          </div>
+          <div class="field">
+            <label for="border">Border</label>
+            <input id="border" class="input number" type="number" min="0" max="40" step="1" value="0" />
+            <span class="unit">px</span>
+          </div>
+          <div class="field">
+            <span id="info-label">URL and date</span>
+            <button id="info" class="switch-row" role="switch" aria-checked="false" aria-labelledby="info-label">
+              <span class="switch"><span class="knob"></span></span>
+              <span class="switch-state">Off</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <button id="undo" class="btn" disabled>Undo (0)</button>
+        <button id="redo" class="btn" disabled>Redo (0)</button>
+      </div>
+
+      <div class="group">
+        <button id="zoom-out" class="btn" aria-label="Zoom out">&minus;</button>
+        <span id="zoom" class="zoom">100%</span>
+        <button id="zoom-in" class="btn" aria-label="Zoom in">+</button>
+      </div>
+
+      <div class="group">
+        <button id="apply-crop" class="btn" hidden>Apply crop</button>
+        <button id="cancel-crop" class="btn" hidden>Cancel crop</button>
+        <button id="remove-crop" class="btn" hidden>Remove crop</button>
+        <button id="delete" class="btn" hidden>Delete shape</button>
+      </div>
+    </div>
+
+    <main id="preview">
+      <div id="progress" class="progress">
+        <div class="progress-line">
+          <span id="progress-text">Stitching screenshot</span>
+          <span id="progress-percent" class="percent"></span>
+        </div>
+        <div id="frames" class="frames" aria-hidden="true"></div>
+      </div>
+      <p id="message" class="message" hidden></p>
+      <div id="notes"></div>
+      <div id="stage" class="stage" hidden>
+        <div id="info-line" class="info-line" hidden></div>
+        <div id="border-box" class="border-box" hidden></div>
+        <div id="shot" class="shot">
+          <svg id="overlay" class="overlay" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="result.js"></script>
+  </body>
+</html>

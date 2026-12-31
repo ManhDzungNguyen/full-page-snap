@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Full Page Snap options</title>
+    <link rel="icon" href="icons/icon32.png" />
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="options.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="info">
+        <div class="title">Full Page Snap options</div>
+        <div id="version" class="meta"></div>
+      </div>
+      <div class="actions">
+        <span id="status" class="status" role="status">Changes save automatically.</span>
+      </div>
+    </header>
+    <main>
+      <section>
+        <h2>Capture</h2>
+        <div class="row">
+          <div class="row-text">
+            <div id="format-label">Image format</div>
+            <div class="note">
+              The format of the main download button and of automatic downloads. PNG is lossless;
+              JPEG files are smaller.
+            </div>
+          </div>
+          <div class="row-control seg" role="group" aria-labelledby="format-label" data-setting="format">
+            <button class="opt" data-value="png">PNG</button>
+            <button class="opt" data-value="jpeg">JPEG</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>PDF export</h2>
+        <div class="row">
+          <div class="row-text">
+            <label for="pdf-paper">Paper size</label>
+            <div class="note">
+              "Fit to screenshot" makes one long page. A paper size splits the screenshot across
+              pages at the paper height.
+            </div>
+          </div>
+          <div class="row-control">
+            <select id="pdf-paper" class="select">
+              <option value="fit">Fit to screenshot</option>
+              <option value="a4-portrait">A4 portrait</option>
+              <option value="a4-landscape">A4 landscape</option>
+              <option value="letter-portrait">US Letter portrait</option>
+              <option value="letter-landscape">US Letter landscape</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Downloads</h2>
+        <div class="row">
+          <div class="row-text">
+            <label for="directory">Folder</label>
+            <div class="note">
+              A folder inside your downloads folder, such as "screenshots". Empty saves to the
+              downloads folder itself. Letters, numbers, dashes, underscores and slashes only.
+            </div>
+          </div>
+          <div class="row-control">
+            <input id="directory" class="input" type="text" spellcheck="false" autocomplete="off" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div id="save-as-label">Ask where to save</div>
+            <div class="note">
+              Shows a "Save as" dialog for each download. Not used for automatic downloads or when
+              a screenshot is saved as several files.
+            </div>
+          </div>
+          <div class="row-control">
+            <button class="switch-row" role="switch" aria-labelledby="save-as-label" data-setting="saveAs">
+              <span class="switch"><span class="knob"></span></span>
+              <span class="switch-state"></span>
+            </button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div id="auto-label">Download automatically</div>
+            <div class="note">
+              Saves the screenshot as soon as the capture finishes, without opening the editor tab.
+            </div>
+          </div>
+          <div class="row-control">
+            <button class="switch-row" role="switch" aria-labelledby="auto-label" data-setting="autoDownload">
+              <span class="switch"><span class="knob"></span></span>
+              <span class="switch-state"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Clipboard</h2>
+        <div class="row">
+          <div class="row-text">
+            <div id="fit-label">Fit copies to the Google Docs limit</div>
+            <div class="note">
+              Shrinks a copied screenshot to 25,000,000 pixels, the most Google Docs accepts when
+              pasting. Downloads keep the full size.
+            </div>
+          </div>
+          <div class="row-control">
+            <button class="switch-row" role="switch" aria-labelledby="fit-label" data-setting="fitCopy">
+              <span class="switch"><span class="knob"></span></span>
+              <span class="switch-state"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Appearance</h2>
+        <div class="row">
+          <div class="row-text">
+            <div id="theme-label">Theme</div>
+            <div class="note">"System" follows your computer's light or dark setting.</div>
+          </div>
+          <div id="theme-options" class="row-control seg" role="group" aria-labelledby="theme-label">
+            <button class="opt" data-value="system">System</button>
+            <button class="opt" data-value="dark">Dark</button>
+            <button class="opt" data-value="light">Light</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
