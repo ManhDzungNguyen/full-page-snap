@@ -47,6 +47,14 @@ export const saveCapture = (capture) =>
 export const getCapture = (id) =>
   run('captures', 'readonly', (store) => store.get(id));
 
+// Removes one capture and every frame it was built from.
+export async function deleteCapture(id) {
+  await run('captures', 'readwrite', (store) => store.delete(id));
+  await run('frames', 'readwrite', (store) =>
+    store.delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]))
+  );
+}
+
 // Keeps the newest few captures (plus `currentId`) and deletes everything else,
 // including frames left behind by captures that failed part-way.
 export async function pruneCaptures(currentId) {

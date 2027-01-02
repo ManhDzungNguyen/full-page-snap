@@ -23,6 +23,8 @@ Chrome 116 or newer is needed.
 3. Keep the tab in front while the page scrolls. A small panel under the icon shows the progress. If the page is too tall for one image, the panel says how many images it will be split into.
 4. The screenshot opens in a new tab, ready to edit or download.
 
+To stop a capture that is taking too long (an endless feed, for example), click **Cancel capture** in the panel. The page is put back as it was and nothing is saved. If the panel was closed, click the icon again to bring it back.
+
 Chrome does not let extensions capture its own pages (`chrome://…`) or the Chrome Web Store.
 
 ## Edit the screenshot
@@ -59,6 +61,8 @@ Edits are kept if you reload the tab. The last four captures are stored; older o
 - **Download PNG / Download JPEG** saves the image. The highlighted button uses the format chosen in the options.
 - **Download PDF** saves a PDF, as one long page or split across paper-sized pages.
 - **Copy image** puts the image on the clipboard.
+
+The trash icon deletes the screenshot, closes its tab and returns to the page it was taken from. It asks first, because a deleted screenshot cannot be restored.
 
 Very long pages are split into several images, because browsers cannot build a single image that tall. When that happens:
 

@@ -1,4 +1,4 @@
-import { getCapture, getFrame, saveCapture } from './db.js';
+import { getCapture, getFrame, saveCapture, deleteCapture } from './db.js';
 import { buildPdf } from './pdf.js';
 import { loadSettings, PAPER } from './settings.js';
 import { shapeSvg, drawShape, moveShape, isTiny, textSize } from './shapes.js';
@@ -1143,7 +1143,7 @@ function wire() {
 
   const toolKeys = { v: 'select', c: 'crop', r: 'rect', e: 'ellipse', a: 'arrow', l: 'line', t: 'text' };
   document.addEventListener('keydown', (event) => {
-    if ($('toolbar').hidden || optionsDialog.open) return;
+    if ($('toolbar').hidden || optionsDialog.open || discardDialog.open) return;
     if (event.target.closest?.('input, select, textarea')) return;
     const key = event.key.toLowerCase();
     if ((event.metaKey || event.ctrlKey) && key === 'z') {
@@ -1202,6 +1202,42 @@ optionsDialog.addEventListener('click', (event) => {
   if (event.target === optionsDialog) optionsDialog.close(); // click on the dimmed backdrop
 });
 
+// Trash button: removes the screenshot for good, then returns to the page
+// it was taken from. Asks first, because a long capture takes time to redo.
+const discardDialog = $('discard-dialog');
+$('discard').addEventListener('click', () => {
+  closeTextInput(true);
+  discardDialog.showModal();
+});
+$('discard-keep').addEventListener('click', () => discardDialog.close());
+discardDialog.addEventListener('click', (event) => {
+  if (event.target === discardDialog) discardDialog.close();
+});
+$('discard-confirm').addEventListener('click', async () => {
+  discardDialog.close();
+  clearTimeout(persistTimer); // a pending save would write the screenshot back
+  try {
+    await deleteCapture(capture.id);
+  } catch (error) {
+    console.error(error);
+    setStatus(`Error: the screenshot could not be deleted (${error.message}). Try again.`, true);
+    return;
+  }
+  const tabs = globalThis.chrome?.tabs;
+  if (tabs) {
+    // The page may have been closed since; then only this tab closes.
+    if (capture.tabId) await tabs.update(capture.tabId, { active: true }).catch(() => {});
+    const own = await tabs.getCurrent();
+    await tabs.remove(own.id);
+    return;
+  }
+  // Not running as an extension: there is no tab to go back to.
+  for (const id of ['stage', 'overview', 'toolbar', 'tools', 'notes', 'discard']) $(id).hidden = true;
+  exportButtons.forEach((button) => (button.disabled = true));
+  $('meta').textContent = '';
+  showMessage('Screenshot deleted.');
+});
+
 async function init() {
   settings = await loadSettings();
   labelFormatButtons();
@@ -1216,6 +1252,7 @@ async function init() {
     return;
   }
 
+  $('discard').hidden = false;
   baseName = makeBaseName();
   document.title = `Screenshot – ${capture.title || capture.url}`;
   $('title').textContent = capture.title || capture.url;

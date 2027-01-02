@@ -24,6 +24,11 @@
             <rect x="6" y="12" width="4" height="4" />
           </svg>
         </button>
+        <button id="discard" class="icon-btn" aria-label="Delete this screenshot" title="Delete this screenshot and go back to the page" hidden>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11M9 9v5M11 9v5" />
+          </svg>
+        </button>
         <button id="copy" class="btn" disabled>Copy image</button>
         <button id="pdf" class="btn" disabled>Download PDF</button>
         <button id="alt" class="btn" disabled>Download JPEG</button>
@@ -152,6 +157,18 @@
         <button id="options-close" class="btn">Close options</button>
       </div>
       <iframe id="options-frame" title="Options"></iframe>
+    </dialog>
+    <dialog id="discard-dialog" class="dialog is-small" aria-labelledby="discard-title">
+      <div class="dialog-head">
+        <div id="discard-title" class="title">Delete this screenshot?</div>
+      </div>
+      <div class="dialog-body">
+        <p>The screenshot and its edits are removed and you go back to the page. This cannot be undone.</p>
+        <div class="dialog-actions">
+          <button id="discard-keep" class="btn">Keep screenshot</button>
+          <button id="discard-confirm" class="btn btn-primary" autofocus>Delete screenshot</button>
+        </div>
+      </div>
     </dialog>
     <script type="module" src="result.js"></script>
   </body>

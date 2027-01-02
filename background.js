@@ -1,4 +1,4 @@
-import { putFrame, saveCapture, pruneCaptures } from './db.js';
+import { putFrame, saveCapture, pruneCaptures, deleteCapture } from './db.js';
 import { loadSettings } from './settings.js';
 import { imageCount } from './limits.js';
 
@@ -9,11 +9,18 @@ const MAX_FRAMES = 120;
 
 const busyTabs = new Set();
 const progressByTab = new Map(); // tabId -> { percent, images }, for the popup
+const cancelRequests = new Set(); // tabIds whose capture the user cancelled
+const CANCELLED = Symbol('cancelled');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The popup asks for a capture of its tab. If one is already running there,
 // it gets the current progress instead of starting a second one.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'cancel') {
+    if (busyTabs.has(message.tabId)) cancelRequests.add(message.tabId);
+    sendResponse({});
+    return;
+  }
   if (message?.type !== 'capture') return;
   const running = progressByTab.get(message.tabId);
   if (running) {
@@ -103,6 +110,7 @@ async function captureFullPage(tab) {
     let reachedEnd = false;
 
     for (let i = 0; i < MAX_FRAMES; i++) {
+      if (cancelRequests.has(tabId)) throw CANCELLED;
       const pos = await callPage(tabId, 'moveTo', y, i === 0);
       // The page could not scroll any further than the previous frame.
       if (i > 0 && pos.y <= frames[i - 1].y) {
@@ -112,6 +120,7 @@ async function captureFullPage(tab) {
 
       const wait = MIN_CAPTURE_INTERVAL_MS - (Date.now() - lastCaptureAt);
       if (wait > 0) await sleep(wait);
+      if (cancelRequests.has(tabId)) throw CANCELLED;
 
       const [activeTab] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
       if (activeTab?.id !== tabId) {
@@ -146,6 +155,7 @@ async function captureFullPage(tab) {
       createdAt: Date.now(),
       url: tab.url || '',
       title: tab.title || '',
+      tabId, // so deleting the screenshot can return to this tab
       viewportWidth,
       viewportHeight,
       background,
@@ -157,9 +167,14 @@ async function captureFullPage(tab) {
     openInBackground = (await loadSettings()).autoDownload;
     resultUrl = chrome.runtime.getURL(`result.html?id=${id}${openInBackground ? '&auto=1' : ''}`);
   } catch (error) {
-    console.error(error);
-    const message = String(error?.message || error);
-    resultUrl = chrome.runtime.getURL(`result.html?error=${encodeURIComponent(message)}`);
+    if (error === CANCELLED) {
+      // Cancelled by the user: keep nothing and open nothing.
+      await deleteCapture(id).catch(console.error);
+    } else {
+      console.error(error);
+      const message = String(error?.message || error);
+      resultUrl = chrome.runtime.getURL(`result.html?error=${encodeURIComponent(message)}`);
+    }
   } finally {
     if (injected) {
       try {
@@ -171,6 +186,12 @@ async function captureFullPage(tab) {
     await setBadge(tabId, '');
     busyTabs.delete(tabId);
     progressByTab.delete(tabId);
+    cancelRequests.delete(tabId);
+  }
+
+  if (!resultUrl) {
+    notify(tabId, 'cancelled');
+    return;
   }
 
   try {

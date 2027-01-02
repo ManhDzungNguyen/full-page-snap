@@ -51,3 +51,8 @@ p {
 .is-error {
   color: var(--text-error);
 }
+
+#cancel {
+  width: 100%;
+  margin-top: var(--space-14);
+}
